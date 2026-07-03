@@ -123,9 +123,7 @@ class MemoryService:
                 (conversation_id,)
             )
             if row and row[0][0] == 1:
-                prefix = "Station: " if mode == "station" else ""
-                max_len = 50 - len(prefix)
-                title = prefix + content[:max_len] + ("..." if len(content) > max_len else "")
+                title = content[:50] + ("..." if len(content) > 50 else "")
                 await self._db.execute(
                     "UPDATE conversations SET title = ? WHERE id = ?",
                     (title, conversation_id)

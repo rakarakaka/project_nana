@@ -278,47 +278,6 @@
             </div>
         </aside>
 
-        <!-- ─── Station Page (AI Council) ────────────────────────── -->
-        <main class="station-page hidden" id="stationPage">
-            <div class="station-layout">
-                <!-- Left: Terminal Log & Input -->
-                <div class="station-main">
-                    <div class="station-header">
-                        <h2 class="station-title">⚡ Station</h2>
-                        <span class="station-subtitle">AI Council — multi-model voting</span>
-                    </div>
-                    <div class="station-log" id="stationLog">
-                        <div class="station-welcome">
-                            <div class="station-welcome-icon">⚡</div>
-                            <h3>Station — AI Council</h3>
-                            <p>Enter a prompt below. Each selected model will give its opinion sequentially, then Nana will summarize and vote on the best answer.</p>
-                            <div class="station-welcome-hints">
-                                <span>Sequential execution</span>
-                                <span>Max 3 models default</span>
-                                <span>256 token limit</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="station-input-area">
-                        <textarea id="stationInput" placeholder="Ask the council..." rows="2"></textarea>
-                        <button type="button" id="btnStationSend" class="station-send-btn" title="Send to Council">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-                        </button>
-                    </div>
-                </div>
-                <!-- Right: Model Selector -->
-                <div class="station-models-panel">
-                    <div class="station-models-header">
-                        <span>Council Members</span>
-                        <button type="button" id="btnStationSelectAll" class="station-select-all-btn">Select All</button>
-                    </div>
-                    <div class="station-models-list" id="stationModelsList">
-                        <p class="station-no-models">No text models found. Download models first.</p>
-                    </div>
-                </div>
-            </div>
-        </main>
-
         <!-- ─── Model manager panel ─────────────────────────────── -->
         <aside class="models-panel hidden" id="modelsPanel">
             <div class="models-panel-resize-handle" id="modelsPanelResizeHandle"></div>

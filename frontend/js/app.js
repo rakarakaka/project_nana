@@ -353,37 +353,7 @@ async function sendMessage() {
     );
 }
 
-// ─── Screenshot ──────────────────────────────────────────────────────────────
-async function sendStationMessage(displayMessage) {
-    const imageBase64 = pendingScreenshot;
-
-    ChatUI.addMessage('user', displayMessage, imageBase64);
-
-    messageInput.value = '';
-    messageInput.style.height = 'auto';
-    if (imageBase64) removeScreenshot();
-    if (window.updateSendButtonState) window.updateSendButtonState();
-
-    const stream = ChatUI.startStream();
-    btnSend.disabled = true;
-
-    try {
-        const summary = await window.Station.handleChatSend({
-            prompt: displayMessage,
-            imageBase64,
-        });
-        stream.append(summary || 'Station finished without a final answer.');
-        stream.finish();
-    } catch (e) {
-        stream.append(`\n\nâš ï¸ Station error: ${e.message}`);
-        stream.finish();
-    } finally {
-        btnSend.disabled = false;
-        messageInput.focus();
-        if (window.updateSendButtonState) window.updateSendButtonState();
-        checkStatus();
-    }
-}
+// ─── Screenshot ──────────────────────────────────────────────
 
 async function captureAndSend() {
     try {
@@ -459,9 +429,7 @@ async function loadConversation(id) {
         if (window.setView) {
             window.setView("chat");
         }
-        if (window.Station && typeof window.Station.loadSession === 'function') {
-            window.Station.loadSession(id);
-        }
+
     } catch (e) {
         console.error('Failed to load conversation:', e);
     }
@@ -482,9 +450,7 @@ function startNewChat() {
     ChatUI.clear();
     ChatUI.showWelcome();
     removeScreenshot();
-    if (window.Station && typeof window.Station.clearLog === 'function') {
-        window.Station.clearLog();
-    }
+
     messageInput.focus();
     loadConversations();
     if (window.setView) {
@@ -702,7 +668,7 @@ window.setView = function(view) {
 
     // Default: hide everything
     if (chatArea) chatArea.classList.add('hidden');
-    if (chatArea) chatArea.classList.remove('station-mode');
+
     if (settingsPage) settingsPage.classList.add('hidden');
     if (modelsPanel) {
         modelsPanel.classList.add('hidden');
