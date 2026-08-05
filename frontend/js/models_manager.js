@@ -149,10 +149,15 @@ const ModelsManager = {
     },
 
     _renderLocalSections(tbody, models, current) {
-        const textModels = models.filter((m) => m.modelType !== 'vision');
+        const textModels = models.filter((m) => m.modelType === 'text' || m.modelType === 'chat' || m.modelType === 'reasoning' || m.modelType === 'code' || !m.modelType);
+        const imageModels = models.filter((m) => m.modelType === 'image');
+        const speechModels = models.filter((m) => m.modelType === 'stt' || m.modelType === 'tts');
         const visionModels = models.filter((m) => m.modelType === 'vision');
-        this._appendSectionRows(tbody, 'Local Text Models', textModels, current);
-        this._appendSectionRows(tbody, 'Local Vision Models', visionModels, current);
+
+        this._appendSectionRows(tbody, 'Local Text & Reasoning Models', textModels, current);
+        if (imageModels.length > 0) this._appendSectionRows(tbody, 'Local Image Models (Diffusers)', imageModels, current);
+        if (speechModels.length > 0) this._appendSectionRows(tbody, 'Local Speech Models (STT/TTS)', speechModels, current);
+        if (visionModels.length > 0) this._appendSectionRows(tbody, 'Local Vision Models', visionModels, current);
     },
 
     _appendSectionRows(tbody, title, models, current) {
@@ -199,8 +204,10 @@ const ModelsManager = {
         badge.className = `mm-model-badge mm-model-badge-${m.modelType || 'text'}`;
         if (m.modelType === 'reasoning') {
             badge.textContent = 'REASONING';
-        } else if (m.modelType === 'code') {
-            badge.textContent = 'CODE';
+        } else if (m.modelType === 'image') {
+            badge.textContent = 'IMAGE';
+        } else if (m.modelType === 'stt' || m.modelType === 'tts') {
+            badge.textContent = (m.modelType || '').toUpperCase();
         } else if (m.modelType === 'vision') {
             badge.textContent = 'VISION';
         } else {
@@ -389,25 +396,28 @@ const ModelsManager = {
         container.replaceChildren();
         const textKeys = sourceKeys.filter((modelId) => {
             const t = sources[modelId]?.type;
-            return t !== 'vision' && t !== 'reasoning';
+            return t === 'text' || t === 'reasoning' || !t;
         });
-        const reasoningKeys = sourceKeys.filter((modelId) => sources[modelId]?.type === 'reasoning');
+        const imageKeys = sourceKeys.filter((modelId) => sources[modelId]?.type === 'image');
+        const speechKeys = sourceKeys.filter((modelId) => sources[modelId]?.type === 'stt' || sources[modelId]?.type === 'tts');
         const visionKeys = sourceKeys.filter((modelId) => sources[modelId]?.type === 'vision');
-        this._appendDownloadSection(container, 'Download Text Models', textKeys, status);
-        this._appendDownloadSection(container, 'Download Reasoning Models', reasoningKeys, status);
+
+        this._appendDownloadSection(container, 'Download Text & Reasoning Models', textKeys, status);
+        this._appendDownloadSection(container, 'Download Image Models (3D Art & Reference Sheets)', imageKeys, status);
+        this._appendDownloadSection(container, 'Download Speech & Voice Models (TTS/STT)', speechKeys, status);
         this._appendDownloadSection(container, 'Download Vision Models', visionKeys, status);
     },
 
     _appendDownloadSection(container, title, sourceKeys, status) {
         const header = document.createElement('div');
         header.className = 'downloader-section-title';
-        header.style.cssText = 'font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 4px 0 2px;';
+        header.style.cssText = 'font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 8px 0 4px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 4px;';
         header.textContent = title;
         container.appendChild(header);
 
         if (sourceKeys.length === 0) {
             const empty = document.createElement('p');
-            empty.style.cssText = 'color:var(--text-muted); font-size:12px; margin: 4px 0 8px;';
+            empty.style.cssText = 'color:var(--text-muted); font-size:12px; margin: 4px 0 8px; font-style: italic;';
             empty.textContent = 'None available';
             container.appendChild(empty);
             return;
@@ -421,7 +431,7 @@ const ModelsManager = {
 
             const item = document.createElement('div');
             item.className = 'downloader-item';
-            item.style.cssText = 'display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--surface-glass); border: 1px solid var(--surface-border); border-radius: var(--radius-sm); font-size: 13px;';
+            item.style.cssText = 'display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--surface-glass); border: 1px solid var(--surface-border); border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 6px;';
 
             const info = document.createElement('div');
             info.style.cssText = 'display: flex; flex-direction: column; gap: 2px; flex: 1; margin-right: 12px;';
@@ -435,10 +445,20 @@ const ModelsManager = {
                 badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(251, 191, 36, 0.15); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.3); letter-spacing: 0.05em;';
                 badge.textContent = 'REASONING';
                 nameSpan.appendChild(badge);
-            } else if (source.type === 'code' || (source.name && source.name.toLowerCase().includes('coder'))) {
+            } else if (source.type === 'image') {
                 const badge = document.createElement('span');
-                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(96, 165, 250, 0.15); color: #60a5fa; border: 1px solid rgba(96, 165, 250, 0.3); letter-spacing: 0.05em;';
-                badge.textContent = 'CODE';
+                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(236, 72, 153, 0.15); color: #ec4899; border: 1px solid rgba(236, 72, 153, 0.3); letter-spacing: 0.05em;';
+                badge.textContent = 'IMAGE';
+                nameSpan.appendChild(badge);
+            } else if (source.type === 'stt' || source.type === 'tts') {
+                const badge = document.createElement('span');
+                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(52, 211, 153, 0.15); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.3); letter-spacing: 0.05em;';
+                badge.textContent = (source.type || '').toUpperCase();
+                nameSpan.appendChild(badge);
+            } else if (source.type === 'vision') {
+                const badge = document.createElement('span');
+                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(168, 85, 247, 0.15); color: #a855f7; border: 1px solid rgba(168, 85, 247, 0.3); letter-spacing: 0.05em;';
+                badge.textContent = 'VISION';
                 nameSpan.appendChild(badge);
             }
             info.appendChild(nameSpan);

@@ -319,9 +319,62 @@ class ModelManager:
                 }
             )
 
+        # Scan for non-GGUF media models (Diffusers safetensors, STT model.bin, TTS ONNX models)
+        try:
+            other_paths = sorted(
+                [p for p in MODELS_DIR.rglob("*") if p.is_file() and p.suffix.lower() in (".safetensors", ".onnx", ".bin", ".pt")],
+                key=lambda p: str(p).lower(),
+            )
+        except OSError:
+            other_paths = []
+
+        for path in other_paths:
+            name_lower = path.name.lower()
+            parent_lower = path.parent.name.lower()
+            if any(p in name_lower or p in parent_lower for p in ("sdxl", "flux", "diffusers", "safetensors")):
+                mtype = "image"
+            elif any(p in name_lower or p in parent_lower for p in ("whisper", "stt")):
+                mtype = "stt"
+            elif any(p in name_lower or p in parent_lower for p in ("kokoro", "piper", "tts")):
+                mtype = "tts"
+            else:
+                continue
+
+            try:
+                stat = path.stat()
+                size = int(stat.st_size)
+                mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()
+            except OSError:
+                continue
+
+            if size < 1024:
+                continue
+
+            rel = self._to_relative_posix(path)
+            display = f"{path.parent.name} ({path.name})" if path.parent != MODELS_DIR else path.name
+
+            found.append(
+                {
+                    "id": rel,
+                    "relativePath": rel,
+                    "fileName": path.name,
+                    "displayName": display,
+                    "filePath": str(path.resolve()),
+                    "size": size,
+                    "modelType": mtype,
+                    "quantization": path.suffix.lstrip(".").upper(),
+                    "lastModified": mtime,
+                    "available": True,
+                    "status": "ready",
+                    "visionSetupRequired": False,
+                    "loaded": False,
+                    "runtime": "media",
+                }
+            )
+
         self.detected = found
         self._sync_registry_file()
-        logger.info("Model scan: %d valid GGUF file(s) under %s", len(found), MODELS_DIR)
+        logger.info("Model scan: %d valid model(s) detected under %s", len(found), MODELS_DIR)
         return list(self.detected)
 
     def _sync_registry_file(self) -> None:
@@ -607,15 +660,16 @@ class ModelManager:
                     if not part_path.exists():
                         raise ValueError(f"Downloaded file {filename} does not exist.")
                     
-                    # Only check size for non-mmproj files
-                    if "mmproj" not in filename.lower():
-                        file_size = part_path.stat().st_size
-                        if file_size < _MIN_GGUF_SIZE:
-                            raise ValueError(f"Downloaded file {filename} is too small ({file_size} bytes, min 100MB).")
-                    
-                    # Check GGUF magic for GGUF files
-                    if filename.endswith(".gguf") and not self._has_gguf_magic(part_path):
-                        raise ValueError(f"Downloaded file {filename} does not start with GGUF magic bytes.")
+                    file_size = part_path.stat().st_size
+                    if file_size < 1024:
+                        raise ValueError(f"Downloaded file {filename} is empty or corrupted ({file_size} bytes).")
+
+                    # Enforce GGUF-specific checks only for .gguf files
+                    if filename.endswith(".gguf"):
+                        if "mmproj" not in filename.lower() and file_size < _MIN_GGUF_SIZE:
+                            raise ValueError(f"Downloaded GGUF model {filename} is too small ({file_size} bytes, min 100MB).")
+                        if not self._has_gguf_magic(part_path):
+                            raise ValueError(f"Downloaded file {filename} does not start with GGUF magic bytes.")
 
                 # Rename all files to their target paths
                 for f_info in files_to_download:
