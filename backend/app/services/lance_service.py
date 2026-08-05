@@ -1,3 +1,4 @@
+import asyncio
 import lancedb
 import pyarrow as pa
 import logging
@@ -49,8 +50,14 @@ class LanceService:
         except Exception as e:
             logger.error("Failed to initialize LanceDB: %s", e)
 
+    async def generate_embedding_async(self, text: str) -> List[float]:
+        """Generate 384-dimensional vector embedding for text non-blockingly."""
+        model = self._get_model()
+        emb = await asyncio.to_thread(model.encode, text)
+        return emb.tolist()
+
     def generate_embedding(self, text: str) -> List[float]:
-        """Generate 384-dimensional vector embedding for text."""
+        """Synchronous fallback for embedding generation."""
         model = self._get_model()
         emb = model.encode(text)
         return emb.tolist()
@@ -64,7 +71,7 @@ class LanceService:
             return
 
         try:
-            vector = self.generate_embedding(text)
+            vector = await self.generate_embedding_async(text)
             now = datetime.now(timezone.utc).isoformat()
             
             # Delete existing if it has the same id
@@ -114,7 +121,7 @@ class LanceService:
         if self._table is None:
             return []
         try:
-            vector = self.generate_embedding(query)
+            vector = await self.generate_embedding_async(query)
             res = self._table.search(vector).limit(limit).to_list()
             return res
         except Exception as e:

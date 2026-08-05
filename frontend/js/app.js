@@ -178,6 +178,92 @@ function setupEventListeners() {
         });
     }
 
+    // Voice Input (Microphone)
+    const btnMicToggle = document.getElementById('btnMicToggle');
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecording = false;
+
+    if (btnMicToggle) {
+        btnMicToggle.addEventListener('click', async () => {
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    audioChunks = [];
+                    mediaRecorder = new MediaRecorder(stream);
+                    mediaRecorder.ondataavailable = (e) => {
+                        if (e.data.size > 0) audioChunks.push(e.data);
+                    };
+                    mediaRecorder.onstop = async () => {
+                        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                        const reader = new FileReader();
+                        reader.readAsDataURL(blob);
+                        reader.onloadend = async () => {
+                            const base64Audio = reader.result;
+                            if (messageInput) messageInput.placeholder = 'Transcribing voice...';
+                            try {
+                                const res = await NanaAPI.transcribeAudio(base64Audio);
+                                if (res && res.text) {
+                                    messageInput.value = (messageInput.value ? messageInput.value + ' ' : '') + res.text;
+                                    window.updateSendButtonState();
+                                }
+                            } catch (err) {
+                                console.error('Voice transcription failed:', err);
+                            } finally {
+                                if (messageInput) messageInput.placeholder = 'Ask Nana anything...';
+                            }
+                        };
+                    };
+                    mediaRecorder.start();
+                    isRecording = true;
+                    btnMicToggle.style.color = '#ef4444';
+                    btnMicToggle.title = 'Recording... Click to stop';
+                } catch (err) {
+                    console.error('Microphone access denied:', err);
+                    alert('Could not access microphone: ' + err.message);
+                }
+            } else {
+                if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                    mediaRecorder.stop();
+                    mediaRecorder.stream.getTracks().forEach((t) => t.stop());
+                }
+                isRecording = false;
+                btnMicToggle.style.color = '';
+                btnMicToggle.title = 'Voice Input (Microphone)';
+            }
+        });
+    }
+
+    // Media Generation Button
+    const btnMediaGen = document.getElementById('btnMediaGen');
+    if (btnMediaGen) {
+        btnMediaGen.addEventListener('click', async () => {
+            const promptText = messageInput.value.trim();
+            if (!promptText) {
+                messageInput.placeholder = 'Type a description for your image/media first...';
+                messageInput.focus();
+                return;
+            }
+            try {
+                ChatUI.appendUserMessage(`🎨 Generate image: ${promptText}`);
+                messageInput.value = '';
+                window.updateSendButtonState();
+                ChatUI.appendAssistantToken("🎨 *Nana is rendering your image with Diffusers...*\n\n");
+                
+                const res = await NanaAPI.generateImage({ prompt: promptText, width: 512, height: 512, steps: 4 });
+                if (res && res.status === 'success') {
+                    const imgHtml = `\n\n![Generated Image](/static/../data/generated_media/${res.filename})\n\n*Created with prompt:* "${promptText}"`;
+                    ChatUI.appendAssistantToken(imgHtml);
+                } else {
+                    ChatUI.appendAssistantToken("\n\n⚠️ Media generation output not returned.");
+                }
+            } catch (err) {
+                console.error('Media generation failed:', err);
+                ChatUI.appendAssistantToken(`\n\n⚠️ Image generation error: ${err.message}`);
+            }
+        });
+    }
+
     // Model Picker Events
     if (btnModelSelect) {
         btnModelSelect.addEventListener('click', (e) => {

@@ -9,4 +9,9 @@ mss>=9.0
 llama-cpp-python>=0.3.0
 lancedb>=0.6.0
 sentence-transformers>=2.2.0
-
+torch
+transformers
+diffusers
+faster-whisper
+soundfile
+python-multipart

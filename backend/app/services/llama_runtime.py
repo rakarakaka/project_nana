@@ -228,7 +228,7 @@ class LlamaRuntime:
         if self._model is None:
             raise RuntimeError("No model loaded. Call load_model() first.")
 
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
 
         # We use a queue to bridge sync generator → async generator
         queue: asyncio.Queue[Optional[str]] = asyncio.Queue()
@@ -328,7 +328,7 @@ class LlamaRuntime:
         if self._model is None:
             raise RuntimeError("No model loaded. Call load_model() first.")
 
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         queue: asyncio.Queue[Optional[str]] = asyncio.Queue()
         error_holder = [None]
 

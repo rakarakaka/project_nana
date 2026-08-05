@@ -66,26 +66,14 @@ class UserMemoryService:
     def __init__(self):
         self._lock = asyncio.Lock()
 
-    def get_memory(self) -> Dict[str, Any]:
-        """Synchronous wrapper for get_memory_async."""
-        try:
-            return asyncio.run(self.get_memory_async())
-        except Exception:
-            return dict(_INITIAL_MEMORY)
+    async def get_memory(self) -> Dict[str, Any]:
+        return await self.get_memory_async()
 
-    def update_memory(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Synchronous wrapper for update_memory_async."""
-        try:
-            return asyncio.run(self.update_memory_async(data))
-        except Exception:
-            return dict(_INITIAL_MEMORY)
+    async def update_memory(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        return await self.update_memory_async(data)
 
-    def get_memory_summary(self) -> str:
-        """Synchronous wrapper for get_memory_summary_async."""
-        try:
-            return asyncio.run(self.get_memory_summary_async())
-        except Exception:
-            return ""
+    async def get_memory_summary(self) -> str:
+        return await self.get_memory_summary_async()
 
     async def get_memory_async(self) -> Dict[str, Any]:
         """Load user memory facts from SQLite."""

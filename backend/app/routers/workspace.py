@@ -131,12 +131,11 @@ async def open_workspace(request: OpenWorkspaceRequest):
     
     if not path.exists() or not path.is_dir():
         raise HTTPException(status_code=404, detail="Directory not found or is not a directory.")
-    project_root = APP_DIR.resolve()
-    if not path.is_relative_to(project_root) and path != project_root:
-        raise HTTPException(status_code=403, detail="Access denied. Refusing to open a workspace outside the configured project directory.")
+    if path.name.lower() in PROTECTED_WORKSPACE_NAMES:
+        raise HTTPException(status_code=403, detail="Access to system folder is restricted.")
     if path.is_symlink():
         raise HTTPException(status_code=403, detail="Symlink workspaces are not allowed.")
-    logger.info("Opening Nana project workspace.")
+    logger.info("Opening Nana workspace.")
         
     ACTIVE_WORKSPACE = path
     logger.info(f"Workspace connected: {ACTIVE_WORKSPACE}")

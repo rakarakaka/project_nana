@@ -418,4 +418,45 @@ const NanaAPI = {
         if (!resp.ok) throw new Error(await resp.text());
         return resp.json();
     },
+
+    // ─── Media Generation & Speech ───────────────────────────────────────────
+    async generateImage(params) {
+        const resp = await fetch(`${API_BASE}/api/media/generate-image`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(params),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        return resp.json();
+    },
+
+    async generateVideo(params) {
+        const resp = await fetch(`${API_BASE}/api/media/generate-video`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(params),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        return resp.json();
+    },
+
+    async transcribeAudio(audioBase64, modelSize = 'tiny.en') {
+        const resp = await fetch(`${API_BASE}/api/speech/transcribe`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ audio_base64: audioBase64, model_size: modelSize }),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        return resp.json();
+    },
+
+    async synthesizeSpeech(text, voice = 'nana_warm', speed = 1.0, pitch = 1.0) {
+        const resp = await fetch(`${API_BASE}/api/speech/synthesize`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, voice, speed, pitch }),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        return resp.blob();
+    },
 };

@@ -488,31 +488,6 @@ window.AgentLoop = {
                 }
             }
         }
-        
-        // Match <runTerminal>
-        if (!toolExecuted) {
-            const termMatch = rawContent.match(/<runTerminal>([\s\S]*?)<\/runTerminal>/);
-            if (termMatch) {
-                const cmd = termMatch[1].trim();
-                ChatUI.addMessage('system', `💻 Running command: \`${cmd}\`...`);
-                try {
-                    const res = await NanaAPI.runTerminalCommand(cmd);
-                    // Wait a bit for output
-                    setTimeout(async () => {
-                        try {
-                            const status = await NanaAPI.getTerminalStatus(res.task_id);
-                            this.autoReply(`Command output:\n\`\`\`\n${status.output || '(no output)'}\n\`\`\``);
-                        } catch (e) {
-                            this.autoReply(`Error getting terminal output: ${e.message}`);
-                        }
-                    }, 2000);
-                    toolExecuted = true;
-                } catch (e) {
-                    this.autoReply(`Failed to run command: ${e.message}`);
-                    toolExecuted = true;
-                }
-            }
-        }
     },
     
     autoReply(content) {

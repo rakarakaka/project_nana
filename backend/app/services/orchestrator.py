@@ -134,7 +134,7 @@ async def process_chat(
         memory_enabled = True
 
         context_messages = await memory.get_context_messages(
-            conversation_id, limit=6
+            conversation_id, limit=4
         )
 
         prompt_parts = []
@@ -154,12 +154,10 @@ async def process_chat(
         if workspace_context:
             file_path = workspace_context.get("path", "unknown")
             file_content = workspace_context.get("content", "")
-            if len(file_content) > 10000:
-                file_content = file_content[:10000] + "\n...[TRUNCATED FOR LENGTH]..."
+            if len(file_content) > 3000:
+                file_content = file_content[:3000] + "\n...[TRUNCATED FOR LENGTH]..."
             current_prompt = (
-                f"[WORKSPACE CONTEXT: The user is currently viewing the following file in their editor:\n"
-                f"File path: {file_path}\n"
-                f"Content:\n```\n{file_content}\n```]\n\n"
+                f"[FILE CONTEXT ({file_path}):\n```\n{file_content}\n```]\n\n"
                 f"{current_prompt}"
             )
 
@@ -182,6 +180,7 @@ async def process_chat(
 
         model_list = models if (council_mode and models) else [model]
         all_responses = []
+        rel_key = None
 
         for current_model_req in model_list:
             try:
@@ -210,8 +209,8 @@ async def process_chat(
                 if mem_summary:
                     system_prompt = f"{system_prompt}\n\n{mem_summary}"
                 
-                # Semantic search in LanceDB
-                semantic_results = await lance_service.search_memories(message, limit=retrieval_depth)
+                # Semantic search in LanceDB (top 2 memory chunks)
+                semantic_results = await lance_service.search_memories(message, limit=2)
                 if semantic_results:
                     memory_lines = [f"- {item['text']}" for item in semantic_results]
                     semantic_context = "Relevant recalled contexts:\n" + "\n".join(memory_lines)
@@ -221,26 +220,6 @@ async def process_chat(
             recent_vision = await vision_memory.get_recent_vision_context(conversation_id)
             if recent_vision:
                 system_prompt = f"{system_prompt}\n\n{recent_vision}"
-                
-            # Inject Workspace Tool capabilities
-            if workspace.ACTIVE_WORKSPACE:
-                workspace_tools_prompt = """
-You are a coding agent with access to a local workspace. You can use the following XML tags to execute actions. 
-If you want to use a tool, output ONLY the XML block and stop. The system will reply with the result.
-
-<searchFiles>your text query</searchFiles>
-<readFile>path/to/file</readFile>
-<runTerminal>your terminal command</runTerminal>
-
-To propose a code change to the user, use:
-<proposeChange path="path/to/file">
-[Write the full replacement content here]
-</proposeChange>
-
-Never try to guess the content of large files. Use <readFile> to inspect them first.
-Wait for the user to approve <proposeChange> before assuming it's applied.
-"""
-                system_prompt += f"\n\n{workspace_tools_prompt.strip()}"
 
             # Load model if context size differs or paths differ
             abs_str = str(gguf_path.resolve())

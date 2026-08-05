@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 # pyrefly: ignore [missing-import]
 from fastapi.responses import FileResponse
 
-from app.routers import chat, screenshot, memory, terminal, workspace, models
+from app.routers import chat, screenshot, memory, workspace, models, media, speech
 from app.services.llama_runtime import llama_runtime
 from app.services.model_manager import model_manager
 from app.services.memory_service import memory as memory_svc
@@ -137,9 +137,10 @@ async def reject_untrusted_origins(request, call_next):
 app.include_router(chat.router)
 app.include_router(screenshot.router)
 app.include_router(memory.router)
-app.include_router(terminal.router)
 app.include_router(workspace.router)
 app.include_router(models.router)
+app.include_router(media.router)
+app.include_router(speech.router)
 
 
 @app.get("/api/status")
