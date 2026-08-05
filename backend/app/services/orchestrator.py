@@ -17,7 +17,6 @@ from app.services.persona_service import persona_service
 from app.services.user_memory_service import user_memory
 from app.services.vision_memory_service import vision_memory
 from app.services.lance_service import lance_service
-from app.routers import workspace
 from app.config import (
     CODER_MAX_TOKENS,
     CODER_TEMPERATURE,

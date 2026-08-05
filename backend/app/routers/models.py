@@ -52,43 +52,60 @@ def _resolve_load_path(model_path: str) -> Path:
 @router.get("")
 async def get_all_models():
     """All detected local GGUF models (uses last scan; refresh via /scan)."""
-    items = model_manager.get_detected_models()
-    settings = load_settings()
-    return {
-        "models": items,
-        "modelsDirectory": model_manager.get_models_root_abs(),
-        "settings": settings,
-    }
+    try:
+        items = model_manager.get_detected_models()
+        settings = load_settings()
+        return {
+            "models": items,
+            "modelsDirectory": model_manager.get_models_root_abs(),
+            "settings": settings,
+            "status": "ok" if llama_runtime.is_available else "offline",
+        }
+    except Exception as e:
+        logger.exception("Failed to get models: %s", e)
+        return {
+            "models": [],
+            "modelsDirectory": model_manager.get_models_root_abs(),
+            "settings": {},
+            "status": "offline",
+            "error": str(e),
+        }
 
 
 @router.post("/scan")
 async def rescan_models():
-    """Rescan models folder recursively, recovering any new Ollama blobs first."""
+    """Rescan models folder recursively for local .gguf models."""
     try:
-        model_manager.recover_ollama_blobs()
         found = model_manager.scan_models()
+        settings = load_settings()
+        return {
+            "ok": True,
+            "count": len(found),
+            "models": model_manager.get_detected_models(),
+            "settings": settings,
+            "status": "ok" if llama_runtime.is_available else "offline",
+        }
     except Exception as e:
-        logger.exception("scan failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
-    settings = load_settings()
-    return {
-        "ok": True,
-        "count": len(found),
-        "models": model_manager.get_detected_models(),
-        "settings": settings,
-    }
+        logger.exception("scan failed: %s", e)
+        return {
+            "ok": False,
+            "count": 0,
+            "models": [],
+            "settings": {},
+            "status": "offline",
+            "error": str(e),
+        }
 
 
 @router.post("/recover")
 async def recover_models():
-    """Manually trigger Ollama GGUF blob recovery."""
+    """Trigger model scan."""
     try:
-        report = model_manager.recover_ollama_blobs()
-        model_manager.scan_models()
-        return {"ok": True, "report": report}
+        found = model_manager.scan_models()
+        return {"ok": True, "count": len(found)}
     except Exception as e:
-        logger.exception("recovery failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.exception("recovery failed: %s", e)
+        return {"ok": False, "count": 0, "error": str(e)}
 
 
 @router.get("/sources")
@@ -184,29 +201,43 @@ async def unload_model():
 
 @router.get("/current")
 async def get_current_model():
-    root = model_manager.get_models_root_abs()
-    if not llama_runtime.is_loaded or not llama_runtime._model_path:
+    try:
+        root = model_manager.get_models_root_abs()
+        if not llama_runtime.is_loaded or not llama_runtime._model_path:
+            return {
+                "loaded": False,
+                "modelPath": None,
+                "relativePath": None,
+                "modelName": None,
+                "modelsDirectory": root,
+                "runtime_available": llama_runtime.is_available,
+            }
+        abs_path = Path(llama_runtime._model_path).resolve()
+        abs_str = str(abs_path)
+        rel: Optional[str] = None
+        try:
+            rel = model_manager._to_relative_posix(abs_path)
+        except ValueError:
+            rel = None
+        return {
+            "loaded": True,
+            "modelPath": abs_str,
+            "relativePath": rel,
+            "modelName": llama_runtime.loaded_model_name,
+            "modelsDirectory": root,
+            "runtime_available": llama_runtime.is_available,
+        }
+    except Exception as e:
+        logger.exception("Failed to get current model: %s", e)
         return {
             "loaded": False,
             "modelPath": None,
             "relativePath": None,
             "modelName": None,
-            "modelsDirectory": root,
+            "modelsDirectory": model_manager.get_models_root_abs(),
+            "runtime_available": False,
+            "error": str(e),
         }
-    abs_path = Path(llama_runtime._model_path).resolve()
-    abs_str = str(abs_path)
-    rel: Optional[str] = None
-    try:
-        rel = model_manager._to_relative_posix(abs_path)
-    except ValueError:
-        rel = None
-    return {
-        "loaded": True,
-        "modelPath": abs_str,
-        "relativePath": rel,
-        "modelName": llama_runtime.loaded_model_name,
-        "modelsDirectory": root,
-    }
 
 
 @router.post("/import")
@@ -216,35 +247,38 @@ async def import_local_model(req: ImportRequest):
         return {"status": "success", "model": new_model}
     except Exception as e:
         logger.error("Import failed: %s", e)
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"status": "error", "detail": str(e)}
 
 
 @router.post("/open-folder")
 async def open_models_folder():
     """Open the models directory in the OS file manager."""
-    model_manager.ensure_directories()
     try:
+        model_manager.ensure_directories()
         open_folder_in_explorer(model_manager.get_models_root_abs())
+        return {"ok": True, "path": model_manager.get_models_root_abs()}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
-    return {"ok": True, "path": model_manager.get_models_root_abs()}
+        return {"ok": False, "error": str(e)}
 
 
 @router.post("/default")
 async def set_default_model(req: SetDefaultRequest):
-    if not req.model_path:
-        set_default_model_path(None)
-        return {"ok": True, "defaultModelPath": None}
-    rel = req.model_path.replace("\\", "/").lstrip("/")
-    if not model_manager.get_entry_by_relative_path(rel):
-        model_manager.scan_models()
-    entry = model_manager.get_entry_by_relative_path(rel)
-    if not entry:
-        raise HTTPException(status_code=404, detail="Model not found after scan")
-    if entry.get("modelType") == "vision":
-        raise HTTPException(status_code=400, detail="MiniCPM-V is used automatically for image analysis.")
-    set_default_model_path(rel)
-    return {"ok": True, "defaultModelPath": rel}
+    try:
+        if not req.model_path:
+            set_default_model_path(None)
+            return {"ok": True, "defaultModelPath": None}
+        rel = req.model_path.replace("\\", "/").lstrip("/")
+        if not model_manager.get_entry_by_relative_path(rel):
+            model_manager.scan_models()
+        entry = model_manager.get_entry_by_relative_path(rel)
+        if not entry:
+            return {"ok": False, "error": "Model not found after scan"}
+        if entry.get("modelType") == "vision":
+            return {"ok": False, "error": "MiniCPM-V is used automatically for image analysis."}
+        set_default_model_path(rel)
+        return {"ok": True, "defaultModelPath": rel}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 class SettingsUpdateRequest(BaseModel):
@@ -261,14 +295,22 @@ class SettingsUpdateRequest(BaseModel):
 @router.get("/settings")
 async def get_settings():
     """Load settings."""
-    return load_settings()
+    try:
+        return load_settings()
+    except Exception as e:
+        logger.exception("Failed to load settings: %s", e)
+        return {}
 
 
 @router.post("/settings")
 async def update_settings(req: SettingsUpdateRequest):
     """Update settings."""
-    s = load_settings()
-    data = req.dict(exclude_unset=True)
-    s.update(data)
-    save_settings(s)
-    return s
+    try:
+        s = load_settings()
+        data = req.dict(exclude_unset=True)
+        s.update(data)
+        save_settings(s)
+        return s
+    except Exception as e:
+        logger.exception("Failed to update settings: %s", e)
+        return {"error": str(e)}

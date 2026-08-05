@@ -398,13 +398,6 @@ async function sendMessage() {
         params.models = selectedCouncilModels.length > 0 ? selectedCouncilModels : [currentSelectedModel];
     }
     
-    if (window.Workspace) {
-        const ctx = Workspace.getContextForAI();
-        if (ctx) {
-            params.workspace_context = ctx;
-        }
-    }
-
     if (pendingScreenshot) {
         params.image_base64 = pendingScreenshot;
         removeScreenshot();
@@ -424,11 +417,6 @@ async function sendMessage() {
             btnSend.disabled = false;
             messageInput.focus();
             loadConversations(); // Refresh sidebar
-            
-            // Intercept Agent Tags here
-            if (window.AgentLoop) {
-                window.AgentLoop.handleToolCalls(rawContent);
-            }
         },
         // onError
         (error) => {

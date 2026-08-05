@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 # pyrefly: ignore [missing-import]
 from fastapi.responses import FileResponse
 
-from app.routers import chat, screenshot, memory, workspace, models, media, speech
+from app.routers import chat, screenshot, memory, models, media, speech
 from app.services.llama_runtime import llama_runtime
 from app.services.model_manager import model_manager
 from app.services.memory_service import memory as memory_svc
@@ -58,10 +58,9 @@ async def lifespan(app: FastAPI):
 
     model_manager.ensure_directories()
     try:
-        model_manager.recover_ollama_blobs()
         model_manager.scan_models()
     except Exception as e:
-        logger.warning("Initial model scan/recovery failed (non-fatal): %s", e)
+        logger.warning("Initial model scan failed (non-fatal): %s", e)
 
     n_models = len(model_manager.detected)
     if n_models:
@@ -137,7 +136,6 @@ async def reject_untrusted_origins(request, call_next):
 app.include_router(chat.router)
 app.include_router(screenshot.router)
 app.include_router(memory.router)
-app.include_router(workspace.router)
 app.include_router(models.router)
 app.include_router(media.router)
 app.include_router(speech.router)

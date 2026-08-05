@@ -236,95 +236,6 @@ const NanaAPI = {
         await fetch(`${API_BASE}/api/conversations/${id}`, { method: 'DELETE' });
     },
 
-    // ─── Workspace ───────────────────────────────────────────────────────────
-    async openWorkspace(path) {
-        const resp = await fetch(`${API_BASE}/api/workspace/open`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path })
-        });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async getWorkspaceStatus() {
-        const resp = await fetch(`${API_BASE}/api/workspace/status`);
-        return resp.json();
-    },
-
-    async getWorkspaceTree() {
-        const resp = await fetch(`${API_BASE}/api/workspace/tree`);
-        return resp.json();
-    },
-
-    async getFile(path) {
-        const resp = await fetch(`${API_BASE}/api/workspace/file?path=${encodeURIComponent(path)}`);
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async updateFile(path, content) {
-        const resp = await fetch(`${API_BASE}/api/workspace/file/update`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path, content })
-        });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async createFile(path, content = "", isDir = false) {
-        const resp = await fetch(`${API_BASE}/api/workspace/file/create`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path, content, is_dir: isDir })
-        });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async openVsCode() {
-        const resp = await fetch(`${API_BASE}/api/workspace/open-editor`, { method: 'POST' });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async searchFiles(query) {
-        const resp = await fetch(`${API_BASE}/api/workspace/file/search`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query })
-        });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async runTerminalCommand(command) {
-        const resp = await fetch(`${API_BASE}/api/terminal/run`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ command })
-        });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async stopTerminalCommand(taskId) {
-        const resp = await fetch(`${API_BASE}/api/terminal/stop`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ task_id: taskId })
-        });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async getTerminalStatus(taskId) {
-        const resp = await fetch(`${API_BASE}/api/terminal/status/${taskId}`);
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
     async getModelSources() {
         const resp = await fetch(`${API_BASE}/api/models/sources`);
         return resp.json();
@@ -396,25 +307,6 @@ const NanaAPI = {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
         });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    // ─── Native / Recent Workspaces ──────────────────────────────────────────
-    async selectFolder() {
-        const resp = await fetch(`${API_BASE}/api/workspace/select-folder`, { method: 'POST' });
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async getRecentProjects() {
-        const resp = await fetch(`${API_BASE}/api/workspace/recent`);
-        if (!resp.ok) throw new Error(await resp.text());
-        return resp.json();
-    },
-
-    async closeWorkspace() {
-        const resp = await fetch(`${API_BASE}/api/workspace/close`, { method: 'POST' });
         if (!resp.ok) throw new Error(await resp.text());
         return resp.json();
     },
