@@ -1,10 +1,10 @@
 {
-  "defaultModelPath": "qwen2.5/qwen2.5-3b.gguf",
+  "defaultModelPath": "whisper-tiny.en/model.bin",
   "lastLoadedModel": "qwen2.5/qwen2.5-3b.gguf",
   "autoScanModels": true,
   "contextSize": 4096,
   "maxNewTokens": 512,
-  "chatHistoryLimit": 6,
+  "memoryRetrievalDepth": 10,
   "personaEnabled": true,
   "memoryEnabled": true
 }

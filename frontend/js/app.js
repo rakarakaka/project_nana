@@ -737,25 +737,21 @@ window.setView = function(view) {
 
     const chatArea = document.querySelector('.chat-area');
     const settingsPage = document.getElementById('settingsPage');
-    const modelsPanel = document.getElementById('modelsPanel');
-    const workspacePanel = document.getElementById('workspacePanel');
+    const modelsPage = document.getElementById('modelsPage');
 
     // Default: hide everything
     if (chatArea) chatArea.classList.add('hidden');
-
     if (settingsPage) settingsPage.classList.add('hidden');
-    if (modelsPanel) {
-        modelsPanel.classList.add('hidden');
+    if (modelsPage) {
+        modelsPage.classList.add('hidden');
         if (window.ModelsManager && typeof window.ModelsManager.stopStatusPolling === 'function') {
             window.ModelsManager.stopStatusPolling();
         }
     }
-    if (workspacePanel) workspacePanel.classList.add('hidden');
 
     // Remove active styles from sidebar buttons
     document.getElementById('btnToggleSettings')?.classList.remove('active');
     document.getElementById('btnToggleModels')?.classList.remove('active');
-    document.getElementById('btnToggleWorkspace')?.classList.remove('active');
 
     if (view === "chat") {
         if (chatArea) chatArea.classList.remove('hidden');
@@ -766,23 +762,171 @@ window.setView = function(view) {
             window.SettingsManager.loadAll();
         }
     } else if (view === "models") {
-        if (chatArea) chatArea.classList.remove('hidden');
-        if (modelsPanel) {
-            modelsPanel.classList.remove('hidden');
-            if (window.ModelsManager) {
-                if (typeof window.ModelsManager.refresh === 'function') window.ModelsManager.refresh();
-                if (typeof window.ModelsManager.startStatusPolling === 'function') window.ModelsManager.startStatusPolling();
-            }
-        }
+        if (modelsPage) modelsPage.classList.remove('hidden');
         document.getElementById('btnToggleModels')?.classList.add('active');
-    } else if (view === "workspace") {
-        if (chatArea) chatArea.classList.remove('hidden');
-        if (workspacePanel) {
-            workspacePanel.classList.remove('hidden');
-            if (window.Workspace && typeof window.Workspace.refreshStatus === 'function') {
-                window.Workspace.refreshStatus();
-            }
+        if (window.ModelsManager) {
+            if (typeof window.ModelsManager.refresh === 'function') window.ModelsManager.refresh();
+            if (typeof window.ModelsManager.startStatusPolling === 'function') window.ModelsManager.startStatusPolling();
         }
-        document.getElementById('btnToggleWorkspace')?.classList.add('active');
     }
 };
+
+// ─── Slash Commands Popover Module ──────────────────────────────────────────
+const SlashCommands = {
+    popoverEl: null,
+    inputEl: null,
+    activeIndex: 0,
+    filteredCommands: [],
+    commands: [
+        {
+            cmd: '/imagine',
+            desc: 'Generate an image with active diffusion model (Pony / Juggernaut / SDXL)',
+            icon: '🎨',
+            action: (arg) => {
+                if (window.setPrompt) {
+                    window.setPrompt(arg ? `Generate an image of: ${arg}` : 'Generate a detailed 3D concept art sheet of a companion');
+                }
+            }
+        },
+        {
+            cmd: '/talk',
+            desc: 'Toggle real-time voice conversation mode on/off',
+            icon: '🎙️',
+            action: () => {
+                const btnMic = document.getElementById('btnMicToggle');
+                if (btnMic) btnMic.click();
+            }
+        },
+        {
+            cmd: '/clear',
+            desc: 'Clear current chat view and start fresh session',
+            icon: '🧹',
+            action: () => {
+                if (window.startNewChat) window.startNewChat();
+            }
+        },
+        {
+            cmd: '/memory',
+            desc: 'Open memory inspector to view remembered facts',
+            icon: '🧠',
+            action: () => {
+                if (window.setView) window.setView('settings');
+                if (window.SettingsManager) window.SettingsManager.toggleMemoryPreview();
+            }
+        },
+        {
+            cmd: '/vision',
+            desc: 'Open image upload picker for visual analysis',
+            icon: '👁️',
+            action: () => {
+                const imgInp = document.getElementById('imageInput');
+                if (imgInp) imgInp.click();
+            }
+        }
+    ],
+
+    init() {
+        this.popoverEl = document.getElementById('slashMenuPopover');
+        this.inputEl = document.getElementById('messageInput');
+        if (!this.popoverEl || !this.inputEl) return;
+
+        this.inputEl.addEventListener('input', () => this.handleInput());
+        this.inputEl.addEventListener('keydown', (e) => this.handleKeyDown(e));
+
+        document.addEventListener('click', (e) => {
+            if (this.popoverEl && !this.popoverEl.contains(e.target) && e.target !== this.inputEl) {
+                this.hide();
+            }
+        });
+    },
+
+    handleInput() {
+        const val = this.inputEl.value;
+        const cursorPos = this.inputEl.selectionStart;
+        const textBeforeCursor = val.slice(0, cursorPos);
+        const match = textBeforeCursor.match(/(?:^|\s)\/([a-zA-Z]*)$/);
+
+        if (match) {
+            const query = match[1].toLowerCase();
+            this.filteredCommands = this.commands.filter(c => c.cmd.slice(1).toLowerCase().startsWith(query));
+            if (this.filteredCommands.length > 0) {
+                this.activeIndex = 0;
+                this.render();
+                this.show();
+                return;
+            }
+        }
+        this.hide();
+    },
+
+    handleKeyDown(e) {
+        if (!this.isOpen()) return;
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            this.activeIndex = (this.activeIndex + 1) % this.filteredCommands.length;
+            this.render();
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            this.activeIndex = (this.activeIndex - 1 + this.filteredCommands.length) % this.filteredCommands.length;
+            this.render();
+        } else if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault();
+            this.executeSelected();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            this.hide();
+        }
+    },
+
+    executeSelected() {
+        const selected = this.filteredCommands[this.activeIndex];
+        if (!selected) return;
+
+        this.hide();
+        this.inputEl.value = '';
+
+        if (typeof selected.action === 'function') {
+            selected.action();
+        }
+    },
+
+    render() {
+        if (!this.popoverEl) return;
+        this.popoverEl.replaceChildren();
+
+        this.filteredCommands.forEach((c, idx) => {
+            const item = document.createElement('div');
+            item.className = `slash-menu-item ${idx === this.activeIndex ? 'active' : ''}`;
+            item.innerHTML = `
+                <div class="slash-menu-item-icon">${c.icon}</div>
+                <div class="slash-menu-item-info">
+                    <span class="slash-menu-item-cmd">${c.cmd}</span>
+                    <span class="slash-menu-item-desc">${c.desc}</span>
+                </div>
+            `;
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.activeIndex = idx;
+                this.executeSelected();
+            });
+            this.popoverEl.appendChild(item);
+        });
+    },
+
+    show() {
+        if (this.popoverEl) this.popoverEl.classList.remove('hidden');
+    },
+
+    hide() {
+        if (this.popoverEl) this.popoverEl.classList.add('hidden');
+    },
+
+    isOpen() {
+        return this.popoverEl && !this.popoverEl.classList.contains('hidden');
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    SlashCommands.init();
+});

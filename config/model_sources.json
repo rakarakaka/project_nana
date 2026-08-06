@@ -31,8 +31,24 @@
     "folder": "deepseek-r1-qwen-7b",
     "description": "Advanced reasoning-focused model for logic and deep thinking."
   },
+  "pony-diffusion-v6-xl": {
+    "name": "Pony Diffusion v6 XL (SDXL)",
+    "type": "image",
+    "url": "https://huggingface.co/AstraliteDraw/Pony-Diffusion-V6-XL/resolve/main/v6_e621_v1.safetensors",
+    "filename": "pony_diffusion_v6_xl.safetensors",
+    "folder": "pony-diffusion-v6-xl",
+    "description": "High-flexibility diffusion model designed for detailed character poses, expressive styling, turnaround references, and uncensored art diversity."
+  },
+  "juggernaut-xl-rebirth": {
+    "name": "Juggernaut XL Rebirth (SDXL)",
+    "type": "image",
+    "url": "https://huggingface.co/RunDiffusion/Juggernaut-XL-v9/resolve/main/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+    "filename": "juggernaut_xl_rebirth.safetensors",
+    "folder": "juggernaut-xl-rebirth",
+    "description": "High-fidelity image model specialized in photorealistic textures, hard-surface details, cinematic lighting, and 3D concept renders."
+  },
   "sdxl-turbo": {
-    "name": "SDXL Turbo (Diffusers)",
+    "name": "SDXL Turbo (Diffusers Fast Preview)",
     "type": "image",
     "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/main/sd_xl_turbo_1.0_fp16.safetensors",
     "filename": "sd_xl_turbo_1.0_fp16.safetensors",
@@ -40,7 +56,7 @@
     "description": "Fast 1-step local image generation model optimized for RTX 4050 (8GB VRAM)."
   },
   "flux1-schnell": {
-    "name": "FLUX.1-schnell (Lightweight)",
+    "name": "FLUX.1-schnell (Lightweight Fast Preview)",
     "type": "image",
     "url": "https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/flux1-schnell.safetensors",
     "filename": "flux1-schnell.safetensors",

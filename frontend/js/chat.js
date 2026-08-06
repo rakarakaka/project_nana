@@ -84,7 +84,21 @@ const ChatUI = {
         const msgEl = document.createElement('div');
         msgEl.className = `message ${role}`;
 
-        const avatarLabel = role === 'user' ? 'You' : '✦';
+        let userName = 'You';
+        let userAvatar = null;
+        if (window.SettingsManager) {
+            userName = window.SettingsManager.getUserName() || 'You';
+            userAvatar = window.SettingsManager.getUserAvatar();
+        }
+
+        let avatarContent = '✦';
+        if (role === 'user') {
+            if (userAvatar) {
+                avatarContent = `<img src="${userAvatar}" class="user-avatar-img" alt="${userName}">`;
+            } else {
+                avatarContent = (userName.charAt(0) || 'Y').toUpperCase();
+            }
+        }
 
         let imageHtml = '';
         if (imageB64 && role === 'user') {
@@ -93,9 +107,9 @@ const ChatUI = {
         }
 
         msgEl.innerHTML = `
-            <div class="message-avatar">${avatarLabel}</div>
+            <div class="message-avatar">${avatarContent}</div>
             <div class="message-content">
-                <div class="message-role">${role === 'user' ? 'You' : 'Nana'}</div>
+                <div class="message-role">${role === 'user' ? userName : 'Nana'}</div>
                 ${imageHtml}
                 <div class="message-text">${this.formatMarkdown(content)}</div>
             </div>

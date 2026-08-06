@@ -50,7 +50,7 @@ ALLOWED_ORIGINS = {
 async def lifespan(app: FastAPI):
     """Initialize services on startup, clean up on shutdown."""
     logger.info("=" * 60)
-    logger.info("  Project Nana — Local AI Assistant")
+    logger.info("  Project Nana v1.2 — Dedicated Reasoning, Memory & Media Agent")
     logger.info("=" * 60)
 
     await memory_svc.initialize()
@@ -151,6 +151,7 @@ async def get_status():
 
     settings = load_settings()
     return {
+        "version": "1.2.0",
         "backend": "ok",
         "models_directory": root,
         "model_count": len(model_manager.get_detected_models()),

@@ -17,6 +17,7 @@ const SettingsManager = {
         const btnClearMemory = document.getElementById('btnClearMemory');
 
         this.initCustomSelects();
+        this.initProfileAndVoice();
 
         if (btnToggle) {
             btnToggle.addEventListener('click', () => {
@@ -44,6 +45,128 @@ const SettingsManager = {
 
         if (btnClearMemory) {
             btnClearMemory.addEventListener('click', () => this.clearMemory());
+        }
+    },
+
+    getUserName() {
+        return localStorage.getItem('nana_userName') || 'You';
+    },
+
+    getUserAvatar() {
+        return localStorage.getItem('nana_userAvatar') || null;
+    },
+
+    getVoiceSettings() {
+        return {
+            voice: localStorage.getItem('nana_voiceProfile') || 'nana_warm',
+            pitch: parseFloat(localStorage.getItem('nana_voicePitch') || '0'),
+            speed: parseFloat(localStorage.getItem('nana_voiceSpeed') || '1.0'),
+            warmth: localStorage.getItem('nana_voiceWarmth') || 'warm',
+        };
+    },
+
+    initProfileAndVoice() {
+        const nameInput = document.getElementById('settingsUserName');
+        const avatarInput = document.getElementById('userAvatarInput');
+        const btnClearAvatar = document.getElementById('btnClearUserAvatar');
+        const avatarPreview = document.getElementById('userAvatarPreview');
+
+        const voicePitch = document.getElementById('settingsVoicePitch');
+        const pitchVal = document.getElementById('voicePitchVal');
+        const voiceSpeed = document.getElementById('settingsVoiceSpeed');
+        const speedVal = document.getElementById('voiceSpeedVal');
+        const btnTestVoice = document.getElementById('btnTestVoice');
+
+        // Load initial profile values
+        const savedName = this.getUserName();
+        if (nameInput) nameInput.value = savedName;
+        this._updateAvatarPreview();
+
+        if (avatarInput) {
+            avatarInput.addEventListener('change', (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    const b64 = evt.target?.result;
+                    if (b64) {
+                        localStorage.setItem('nana_userAvatar', b64);
+                        this._updateAvatarPreview();
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        if (btnClearAvatar) {
+            btnClearAvatar.addEventListener('click', () => {
+                localStorage.removeItem('nana_userAvatar');
+                if (avatarInput) avatarInput.value = '';
+                this._updateAvatarPreview();
+            });
+        }
+
+        // Voice sliders
+        const savedPitch = localStorage.getItem('nana_voicePitch') || '0';
+        const savedSpeed = localStorage.getItem('nana_voiceSpeed') || '1.00';
+        if (voicePitch) {
+            voicePitch.value = savedPitch;
+            if (pitchVal) pitchVal.textContent = (savedPitch >= 0 ? `+${savedPitch}%` : `${savedPitch}%`);
+            voicePitch.addEventListener('input', () => {
+                const val = voicePitch.value;
+                if (pitchVal) pitchVal.textContent = (val >= 0 ? `+${val}%` : `${val}%`);
+            });
+        }
+
+        if (voiceSpeed) {
+            voiceSpeed.value = savedSpeed;
+            if (speedVal) speedVal.textContent = `${parseFloat(savedSpeed).toFixed(2)}x`;
+            voiceSpeed.addEventListener('input', () => {
+                const val = parseFloat(voiceSpeed.value).toFixed(2);
+                if (speedVal) speedVal.textContent = `${val}x`;
+            });
+        }
+
+        if (btnTestVoice) {
+            btnTestVoice.addEventListener('click', () => this.playTestVoiceSample());
+        }
+    },
+
+    _updateAvatarPreview() {
+        const preview = document.getElementById('userAvatarPreview');
+        if (!preview) return;
+        const avatar = this.getUserAvatar();
+        const name = this.getUserName();
+        if (avatar) {
+            preview.innerHTML = `<img src="${avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        } else {
+            preview.textContent = (name.charAt(0) || 'Y').toUpperCase();
+            preview.style.background = 'var(--bg-hover)';
+        }
+    },
+
+    async playTestVoiceSample() {
+        const btn = document.getElementById('btnTestVoice');
+        if (!btn) return;
+        const origText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<span>Synthesizing sample...</span>`;
+
+        try {
+            const voice = document.getElementById('settingsVoiceProfile')?.value || 'nana_warm';
+            const pitch = parseFloat(document.getElementById('settingsVoicePitch')?.value || '0');
+            const speed = parseFloat(document.getElementById('settingsVoiceSpeed')?.value || '1.0');
+
+            const blob = await NanaAPI.synthesizeSpeech("Hello! I'm Nana. How does my voice sound to you?", voice, speed, pitch);
+            const audioUrl = URL.createObjectURL(blob);
+            const audio = new Audio(audioUrl);
+            audio.play();
+        } catch (e) {
+            console.error('Voice test failed:', e);
+            alert('Voice sample synthesis unavailable: ' + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = origText;
         }
     },
 
@@ -190,6 +313,22 @@ const SettingsManager = {
                 depthInput.value = settingsPayload.memoryRetrievalDepth;
             }
  
+            // Save profile & voice settings locally
+            const nameInput = document.getElementById('settingsUserName');
+            if (nameInput) {
+                localStorage.setItem('nana_userName', nameInput.value.trim() || 'You');
+            }
+
+            const voiceSel = document.getElementById('settingsVoiceProfile');
+            const pitchInput = document.getElementById('settingsVoicePitch');
+            const speedInput = document.getElementById('settingsVoiceSpeed');
+            const warmthSel = document.getElementById('settingsVoiceWarmth');
+
+            if (voiceSel) localStorage.setItem('nana_voiceProfile', voiceSel.value);
+            if (pitchInput) localStorage.setItem('nana_voicePitch', pitchInput.value);
+            if (speedInput) localStorage.setItem('nana_voiceSpeed', speedInput.value);
+            if (warmthSel) localStorage.setItem('nana_voiceWarmth', warmthSel.value);
+
             // Save settings
             await NanaAPI.updateSettings(settingsPayload);
  

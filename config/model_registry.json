@@ -1,1 +1,50 @@
-[]
+[
+  {
+    "id": "piper-tts/piper-sarah.onnx",
+    "relativePath": "piper-tts/piper-sarah.onnx",
+    "fileName": "piper-sarah.onnx",
+    "displayName": "piper-tts (piper-sarah.onnx)",
+    "filePath": "C:\\Users\\LENOV\\Documents\\porto raka\\web\\project nana\\models\\piper-tts\\piper-sarah.onnx",
+    "size": 113895201,
+    "modelType": "tts",
+    "quantization": "ONNX",
+    "lastModified": "2026-08-05T15:59:57.469668+00:00",
+    "available": true,
+    "status": "ready",
+    "visionSetupRequired": false,
+    "loaded": false,
+    "runtime": "media"
+  },
+  {
+    "id": "whisper-base/model.bin",
+    "relativePath": "whisper-base/model.bin",
+    "fileName": "model.bin",
+    "displayName": "whisper-base (model.bin)",
+    "filePath": "C:\\Users\\LENOV\\Documents\\porto raka\\web\\project nana\\models\\whisper-base\\model.bin",
+    "size": 145217532,
+    "modelType": "stt",
+    "quantization": "BIN",
+    "lastModified": "2026-08-05T16:04:08.953434+00:00",
+    "available": true,
+    "status": "ready",
+    "visionSetupRequired": false,
+    "loaded": false,
+    "runtime": "media"
+  },
+  {
+    "id": "whisper-tiny.en/model.bin",
+    "relativePath": "whisper-tiny.en/model.bin",
+    "fileName": "model.bin",
+    "displayName": "whisper-tiny.en (model.bin)",
+    "filePath": "C:\\Users\\LENOV\\Documents\\porto raka\\web\\project nana\\models\\whisper-tiny.en\\model.bin",
+    "size": 75537502,
+    "modelType": "stt",
+    "quantization": "BIN",
+    "lastModified": "2026-08-05T16:04:59.826552+00:00",
+    "available": true,
+    "status": "ready",
+    "visionSetupRequired": false,
+    "loaded": false,
+    "runtime": "media"
+  }
+]

@@ -1,6 +1,6 @@
 {
   "name": "nana",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Local AI assistant with GGUF models (llama.cpp)",
   "main": "main.js",
   "scripts": {

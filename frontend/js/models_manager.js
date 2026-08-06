@@ -1,81 +1,72 @@
 /**
- * models_manager.js — Model folder UI: scan, load/unload, open folder.
+ * models_manager.js — Full-page Model Management UI controller for Project Nana.
+ * Manages model scanning, downloads, category tab filters, real-time search, and VRAM loading.
  */
 
 const ModelsManager = {
     modelsDir: '',
     downloadSources: {},
     localModels: [],
+    currentModel: {},
+    pullStatus: {},
     pollInterval: null,
+    selectedCategory: 'all',
+    searchQuery: '',
 
     init() {
-        const btn = document.getElementById('btnToggleModels');
-        const panel = document.getElementById('modelsPanel');
-        const close = document.getElementById('btnCloseModelsPanel');
-        if (!btn || !panel) return;
+        const btnToggle = document.getElementById('btnToggleModels');
+        const btnBack = document.getElementById('btnModelsBack');
+        const btnRescan = document.getElementById('btnModelsRescan');
+        const btnOpenFolder = document.getElementById('btnModelsOpenFolder');
+        const searchInput = document.getElementById('modelsSearchInput');
+        const categoryTabs = document.querySelectorAll('#modelsCategoryTabs .models-tab');
 
-        // Apply saved width or default
-        const savedWidth = localStorage.getItem('modelsPanelWidth');
-        if (savedWidth) {
-            panel.style.width = savedWidth + 'px';
-        } else {
-            panel.style.width = '380px';
-        }
-
-        // Initialize resize handle
-        const handle = document.getElementById('modelsPanelResizeHandle');
-        if (handle) {
-            let isResizing = false;
-            let startX = 0;
-            let startWidth = 0;
-
-            handle.addEventListener('mousedown', (e) => {
-                isResizing = true;
-                startX = e.clientX;
-                startWidth = panel.offsetWidth;
-                handle.classList.add('resizing');
-                document.body.style.cursor = 'ew-resize';
-                document.body.style.userSelect = 'none';
-                e.preventDefault();
-            });
-
-            document.addEventListener('mousemove', (e) => {
-                if (!isResizing) return;
-                // Panel is on the right, dragging left (negative deltaX) increases width
-                const deltaX = startX - e.clientX;
-                let newWidth = startWidth + deltaX;
-                if (newWidth < 320) newWidth = 320;
-                if (newWidth > 650) newWidth = 650;
-                panel.style.width = newWidth + 'px';
-            });
-
-            document.addEventListener('mouseup', () => {
-                if (!isResizing) return;
-                isResizing = false;
-                handle.classList.remove('resizing');
-                document.body.style.cursor = '';
-                document.body.style.userSelect = '';
-                localStorage.setItem('modelsPanelWidth', panel.offsetWidth);
+        if (btnToggle) {
+            btnToggle.addEventListener('click', () => {
+                if (window.activeView === "models") {
+                    window.setView("chat");
+                } else {
+                    window.setView("models");
+                }
             });
         }
 
-        btn.addEventListener('click', () => {
-            if (window.activeView === "models") {
-                window.setView("chat");
-            } else {
-                window.setView("models");
-            }
-        });
-        if (close) {
-            close.addEventListener('click', () => {
-                window.setView("chat");
+        if (btnBack) {
+            btnBack.addEventListener('click', () => {
+                if (window.setView) window.setView("chat");
             });
         }
 
-        document.getElementById('btnModelsRescan')?.addEventListener('click', () => this.refresh());
-        document.getElementById('btnModelsOpenFolder')?.addEventListener('click', () => this.openFolder());
+        if (btnRescan) btnRescan.addEventListener('click', () => this.refresh());
+        if (btnOpenFolder) btnOpenFolder.addEventListener('click', () => this.openFolder());
+
+        if (searchInput) {
+            searchInput.addEventListener('input', (e) => {
+                this.searchQuery = (e.target.value || '').trim().toLowerCase();
+                this.renderCards();
+            });
+        }
+
+        if (categoryTabs) {
+            categoryTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    categoryTabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    this.selectedCategory = tab.dataset.category || 'all';
+                    this.renderCards();
+                });
+            });
+        }
 
         this.fetchSources();
+    },
+
+    async fetchSources() {
+        try {
+            this.downloadSources = await NanaAPI.getModelSources();
+        } catch (e) {
+            console.error('Failed to fetch model download sources:', e);
+        }
     },
 
     async openFolder() {
@@ -90,281 +81,52 @@ const ModelsManager = {
         } catch (e) {
             alert('Could not open folder: ' + e.message);
         }
-    },    async refresh() {
-        const tbody = document.querySelector('#modelsTable tbody');
-        if (!tbody) return;
+    },
 
-        tbody.replaceChildren();
-        const loading = document.createElement('tr');
-        loading.innerHTML =
-            '<td colspan="4" style="padding:12px;color:var(--text-muted);">Scanning…</td>';
-        tbody.appendChild(loading);
+    async refresh() {
+        const container = document.getElementById('modelsCardsContainer');
+        if (!container) return;
+
+        container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);">Scanning models folder...</div>';
 
         try {
             await NanaAPI.scanModels();
             const data = await NanaAPI.getModels();
-            const current = await NanaAPI.getCurrentModel();
+            this.currentModel = await NanaAPI.getCurrentModel();
             this.modelsDir = data.modelsDirectory || '';
+
             const elDir = document.getElementById('modelsDirDisplay');
             if (elDir) elDir.textContent = this.modelsDir;
 
-            const models = data.models || [];
-            this.localModels = models;
-            tbody.replaceChildren();
-
-            if (models.length === 0) {
-                const tr = document.createElement('tr');
-                const td = document.createElement('td');
-                td.colSpan = 4;
-                td.style.padding = '16px';
-                td.style.color = 'var(--warning)';
-                td.textContent =
-                    'No local model found. Put a .gguf model file inside the models folder, then click Rescan Models.';
-                tr.appendChild(td);
-                tbody.appendChild(tr);
-                if (typeof window.onModelsListUpdated === 'function') {
-                    window.onModelsListUpdated([], data.settings);
-                }
-                return;
-            }
-
-            this._renderLocalSections(tbody, models, current);
+            this.localModels = data.models || [];
+            this.pullStatus = (await NanaAPI.getPullStatus()) || {};
 
             if (typeof window.onModelsListUpdated === 'function') {
-                window.onModelsListUpdated(models, data.settings);
+                window.onModelsListUpdated(this.localModels, data.settings);
             }
-            const pullStatus = await NanaAPI.getPullStatus();
-            this.renderDownloaderList(pullStatus || {});
+
+            this.renderCards();
         } catch (e) {
-            tbody.replaceChildren();
-            const tr = document.createElement('tr');
-            const td = document.createElement('td');
-            td.colSpan = 4;
-            td.style.padding = '12px';
-            td.style.color = 'var(--error)';
-            td.textContent = String(e.message || e);
-            tr.appendChild(td);
-            tbody.appendChild(tr);
-        }
-    },
-
-    _renderLocalSections(tbody, models, current) {
-        const textModels = models.filter((m) => m.modelType === 'text' || m.modelType === 'chat' || m.modelType === 'reasoning' || m.modelType === 'code' || !m.modelType);
-        const imageModels = models.filter((m) => m.modelType === 'image');
-        const speechModels = models.filter((m) => m.modelType === 'stt' || m.modelType === 'tts');
-        const visionModels = models.filter((m) => m.modelType === 'vision');
-
-        this._appendSectionRows(tbody, 'Local Text & Reasoning Models', textModels, current);
-        if (imageModels.length > 0) this._appendSectionRows(tbody, 'Local Image Models (Diffusers)', imageModels, current);
-        if (speechModels.length > 0) this._appendSectionRows(tbody, 'Local Speech Models (STT/TTS)', speechModels, current);
-        if (visionModels.length > 0) this._appendSectionRows(tbody, 'Local Vision Models', visionModels, current);
-    },
-
-    _appendSectionRows(tbody, title, models, current) {
-        const header = document.createElement('tr');
-        header.className = 'mm-section-row';
-        const td = document.createElement('td');
-        td.colSpan = 4;
-        td.textContent = title;
-        header.appendChild(td);
-        tbody.appendChild(header);
-
-        if (models.length === 0) {
-            const empty = document.createElement('tr');
-            const emptyTd = document.createElement('td');
-            emptyTd.colSpan = 4;
-            emptyTd.style.padding = '12px';
-            emptyTd.style.color = 'var(--text-muted)';
-            emptyTd.textContent = 'None installed';
-            empty.appendChild(emptyTd);
-            tbody.appendChild(empty);
-            return;
-        }
-
-        for (const m of models) {
-            tbody.appendChild(this._buildRow(m, current));
-        }
-    },
-
-    _buildRow(m, current) {
-        const tr = document.createElement('tr');
-        const isActive = current.loaded && current.relativePath === m.relativePath;
-
-        const tdName = document.createElement('td');
-        const nameEl = document.createElement('div');
-        nameEl.className = 'mm-name';
-        
-        const nameSpan = document.createElement('span');
-        nameSpan.className = 'mm-model-title';
-        nameSpan.textContent = m.displayName || m.fileName;
-        nameSpan.title = m.filePath || m.relativePath || ''; 
-        nameEl.appendChild(nameSpan);
-
-        const badge = document.createElement('span');
-        badge.className = `mm-model-badge mm-model-badge-${m.modelType || 'text'}`;
-        if (m.modelType === 'reasoning') {
-            badge.textContent = 'REASONING';
-        } else if (m.modelType === 'image') {
-            badge.textContent = 'IMAGE';
-        } else if (m.modelType === 'stt' || m.modelType === 'tts') {
-            badge.textContent = (m.modelType || '').toUpperCase();
-        } else if (m.modelType === 'vision') {
-            badge.textContent = 'VISION';
-        } else {
-            badge.textContent = 'TEXT';
-        }
-        nameEl.appendChild(badge);
-        const metaEl = document.createElement('div');
-        metaEl.className = 'mm-meta';
-        metaEl.textContent = m.modelType === 'vision'
-            ? 'Hidden image analyzer'
-            : (m.relativePath || [m.quantization, m.modelType].filter(Boolean).join(' - '));
-        metaEl.title = metaEl.textContent;
-        tdName.appendChild(nameEl);
-        tdName.appendChild(metaEl);
-
-        const tdSize = document.createElement('td');
-        tdSize.className = 'mm-mono';
-        tdSize.textContent = (m.size / (1024 * 1024)).toFixed(1) + ' MB';
-
-        const tdAvail = document.createElement('td');
-        if (m.modelType === 'vision' && m.available) {
-            tdAvail.innerHTML = '<span class="mm-ok">Installed</span>';
-        } else if (m.available) {
-            tdAvail.innerHTML = `<span class="mm-ok">${isActive ? 'Loaded' : 'Ready'}</span>`;
-        } else if (m.visionSetupRequired) {
-            tdAvail.innerHTML = '<span class="mm-bad" style="color: var(--warning); border-color: var(--warning);">Missing files</span>';
-        } else {
-            tdAvail.innerHTML = '<span class="mm-bad">Missing</span>';
-        }
-
-        const tdAct = document.createElement('td');
-        tdAct.className = 'mm-actions';
-
-        if (isActive) {
-            const badge = document.createElement('span');
-            badge.className = 'mm-active';
-            badge.textContent = '● Active';
-            tdAct.appendChild(badge);
-        }
-
-        if (m.modelType === 'vision') {
-            const btnCheck = document.createElement('button');
-            btnCheck.type = 'button';
-            btnCheck.className = 'mm-btn mm-btn-muted';
-            btnCheck.textContent = 'Check files';
-            btnCheck.addEventListener('click', () => {
-                const files = Array.isArray(m.files) ? m.files : [];
-                const details = files.map((file) => `${file.role}: ${file.relativePath}`).join('\n');
-                alert(details || 'Vision package files are not listed. Click Rescan models.');
-            });
-            tdAct.appendChild(btnCheck);
-
-            tr.appendChild(tdName);
-            tr.appendChild(tdSize);
-            tr.appendChild(tdAvail);
-            tr.appendChild(tdAct);
-            return tr;
-        }
-
-        const btnLoad = document.createElement('button');
-        btnLoad.type = 'button';
-        btnLoad.className = 'mm-btn';
-        btnLoad.textContent = 'Load';
-        btnLoad.disabled = !m.available;
-        btnLoad.addEventListener('click', async () => {
-            try {
-                await NanaAPI.loadModel(m.relativePath);
-                await NanaAPI.setDefaultModel(m.relativePath);
-                await this.refresh();
-                if (window.onModelLoaded) window.onModelLoaded(m.relativePath);
-            } catch (err) {
-                alert('Load failed: ' + err.message);
-            }
-        });
-
-        const btnUnload = document.createElement('button');
-        btnUnload.type = 'button';
-        btnUnload.className = 'mm-btn mm-btn-muted';
-        btnUnload.textContent = 'Unload';
-        btnUnload.addEventListener('click', async () => {
-            try {
-                await NanaAPI.unloadModel();
-                await this.refresh();
-                if (window.onModelUnloaded) window.onModelUnloaded();
-            } catch (err) {
-                alert('Unload failed: ' + err.message);
-            }
-        });
-
-        const btnDef = document.createElement('button');
-        btnDef.type = 'button';
-        btnDef.className = 'mm-btn mm-btn-muted';
-        btnDef.textContent = 'Set default';
-        btnDef.addEventListener('click', async () => {
-            try {
-                await NanaAPI.setDefaultModel(m.relativePath);
-                await this.refresh();
-                if (window.onModelLoaded) window.onModelLoaded(m.relativePath);
-            } catch (err) {
-                alert(err.message);
-            }
-        });
-
-        tdAct.appendChild(btnLoad);
-        tdAct.appendChild(btnUnload);
-        tdAct.appendChild(btnDef);
-
-        tr.appendChild(tdName);
-        tr.appendChild(tdSize);
-        tr.appendChild(tdAvail);
-        tr.appendChild(tdAct);
-        return tr;
-    },
-
-    async fetchSources() {
-        try {
-            this.downloadSources = await NanaAPI.getModelSources() || {};
-            this.renderDownloaderList({});
-        } catch (e) {
-            console.error('Failed to fetch model sources:', e);
+            console.error('Model scan failed:', e);
+            container.innerHTML = `<div style="padding:24px;text-align:center;color:var(--error);">Failed to load models: ${e.message}</div>`;
         }
     },
 
     startStatusPolling() {
-        if (this.pollInterval) return;
+        this.stopStatusPolling();
         this.pollInterval = setInterval(async () => {
-            const panel = document.getElementById('modelsPanel');
-            if (!panel || panel.classList.contains('hidden')) {
-                this.stopStatusPolling();
-                return;
-            }
             try {
-                const status = await NanaAPI.getPullStatus();
-                this.renderDownloaderList(status || {});
-                
-                const activeDownloads = Object.values(status || {});
-                const isStillDownloading = activeDownloads.some(d => d.status === 'downloading');
+                this.pullStatus = (await NanaAPI.getPullStatus()) || {};
+                let isStillDownloading = false;
 
-                // If any downloads completed or failed, trigger a model load scan
-                const hasFinished = activeDownloads.some(d => d.status === 'completed' || d.status === 'failed');
-                if (hasFinished) {
-                    // Refresh local models list
-                    const tbody = document.querySelector('#modelsTable tbody');
-                    if (tbody) {
-                        const current = await NanaAPI.getCurrentModel();
-                        const data = await NanaAPI.getModels();
-                        tbody.replaceChildren();
-                        const models = data.models || [];
-                        this.localModels = models;
-                        if (models.length > 0) {
-                            this._renderLocalSections(tbody, models, current);
-                            if (typeof window.onModelsListUpdated === 'function') {
-                                window.onModelsListUpdated(models, data.settings);
-                            }
-                        }
+                for (const modelId in this.pullStatus) {
+                    if (this.pullStatus[modelId]?.status === 'downloading') {
+                        isStillDownloading = true;
+                        break;
                     }
                 }
+
+                this.renderCards();
 
                 if (!isStillDownloading) {
                     this.stopStatusPolling();
@@ -382,265 +144,262 @@ const ModelsManager = {
         }
     },
 
-    renderDownloaderList(status) {
-        const container = document.getElementById('downloaderModelsList');
+    renderCards() {
+        const container = document.getElementById('modelsCardsContainer');
         if (!container) return;
 
-        const sources = this.downloadSources || {};
-        const sourceKeys = Object.keys(sources);
-        if (sourceKeys.length === 0) {
-            container.innerHTML = '<p style="color:var(--text-muted); font-size:12px; text-align:center;">No downloadable models available</p>';
-            return;
-        }
-
         container.replaceChildren();
-        const textKeys = sourceKeys.filter((modelId) => {
-            const t = sources[modelId]?.type;
-            return t === 'text' || t === 'reasoning' || !t;
-        });
-        const imageKeys = sourceKeys.filter((modelId) => sources[modelId]?.type === 'image');
-        const speechKeys = sourceKeys.filter((modelId) => sources[modelId]?.type === 'stt' || sources[modelId]?.type === 'tts');
-        const visionKeys = sourceKeys.filter((modelId) => sources[modelId]?.type === 'vision');
 
-        this._appendDownloadSection(container, 'Download Text & Reasoning Models', textKeys, status);
-        this._appendDownloadSection(container, 'Download Image Models (3D Art & Reference Sheets)', imageKeys, status);
-        this._appendDownloadSection(container, 'Download Speech & Voice Models (TTS/STT)', speechKeys, status);
-        this._appendDownloadSection(container, 'Download Vision Models', visionKeys, status);
-    },
+        const catalog = this._buildCatalog();
+        const filtered = catalog.filter(item => this._matchesFilter(item));
 
-    _appendDownloadSection(container, title, sourceKeys, status) {
-        const header = document.createElement('div');
-        header.className = 'downloader-section-title';
-        header.style.cssText = 'font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 8px 0 4px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 4px;';
-        header.textContent = title;
-        container.appendChild(header);
-
-        if (sourceKeys.length === 0) {
-            const empty = document.createElement('p');
-            empty.style.cssText = 'color:var(--text-muted); font-size:12px; margin: 4px 0 8px; font-style: italic;';
-            empty.textContent = 'None available';
+        if (filtered.length === 0) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'padding: 40px; text-align: center; color: var(--text-muted); font-size: 14px;';
+            empty.textContent = this.searchQuery || this.selectedCategory !== 'all'
+                ? 'No models match the selected filter.'
+                : 'No models found in catalog.';
             container.appendChild(empty);
             return;
         }
 
-        const sources = this.downloadSources || {};
-        sourceKeys.forEach(modelId => {
-            const source = sources[modelId];
-            const dl = status[modelId];
-            const isInstalled = this._isSourceInstalled(modelId, source);
-
-            const item = document.createElement('div');
-            item.className = 'downloader-item';
-            item.style.cssText = 'display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--surface-glass); border: 1px solid var(--surface-border); border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 6px;';
-
-            const info = document.createElement('div');
-            info.style.cssText = 'display: flex; flex-direction: column; gap: 2px; flex: 1; margin-right: 12px;';
-            
-            const nameSpan = document.createElement('span');
-            nameSpan.style.cssText = 'font-weight: 500; color: var(--text-primary); display: flex; align-items: center; gap: 6px;';
-            const nameText = document.createTextNode(source.type === 'vision' ? 'MiniCPM-V Vision' : source.name);
-            nameSpan.appendChild(nameText);
-            if (source.type === 'reasoning') {
-                const badge = document.createElement('span');
-                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(251, 191, 36, 0.15); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.3); letter-spacing: 0.05em;';
-                badge.textContent = 'REASONING';
-                nameSpan.appendChild(badge);
-            } else if (source.type === 'image') {
-                const badge = document.createElement('span');
-                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(236, 72, 153, 0.15); color: #ec4899; border: 1px solid rgba(236, 72, 153, 0.3); letter-spacing: 0.05em;';
-                badge.textContent = 'IMAGE';
-                nameSpan.appendChild(badge);
-            } else if (source.type === 'stt' || source.type === 'tts') {
-                const badge = document.createElement('span');
-                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(52, 211, 153, 0.15); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.3); letter-spacing: 0.05em;';
-                badge.textContent = (source.type || '').toUpperCase();
-                nameSpan.appendChild(badge);
-            } else if (source.type === 'vision') {
-                const badge = document.createElement('span');
-                badge.style.cssText = 'font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(168, 85, 247, 0.15); color: #a855f7; border: 1px solid rgba(168, 85, 247, 0.3); letter-spacing: 0.05em;';
-                badge.textContent = 'VISION';
-                nameSpan.appendChild(badge);
-            }
-            info.appendChild(nameSpan);
-            if (source.description) {
-                const descText = document.createElement('span');
-                descText.style.cssText = 'font-size: 11px; color: var(--text-muted); line-height: 1.3;';
-                descText.textContent = source.description;
-                info.appendChild(descText);
-            }
-
-            if (source.disabled) {
-                const descSpan = document.createElement('span');
-                descSpan.style.cssText = 'font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);';
-                descSpan.textContent = this._sourceFilesLabel(source);
-                info.appendChild(descSpan);
-
-                const statusLabel = document.createElement('span');
-                statusLabel.style.cssText = 'font-size: 11px; color: var(--text-muted); margin-top: 4px; font-style: italic;';
-                statusLabel.textContent = source.disabledMessage || 'Unavailable';
-                info.appendChild(statusLabel);
-                item.appendChild(info);
-
-                const disabledLabel = document.createElement('span');
-                disabledLabel.style.cssText = 'font-size: 12px; color: var(--text-muted); font-weight: 500; font-style: italic; white-space: nowrap;';
-                disabledLabel.textContent = source.disabledMessage || 'Coming later';
-                item.appendChild(disabledLabel);
-            } else if (isInstalled) {
-                const descSpan = document.createElement('span');
-                descSpan.style.cssText = 'font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);';
-                descSpan.textContent = this._sourceFilesLabel(source);
-                info.appendChild(descSpan);
-
-                const statusLabel = document.createElement('span');
-                statusLabel.style.cssText = 'font-size: 11px; color: var(--success); margin-top: 4px;';
-                statusLabel.textContent = source.type === 'vision'
-                    ? 'Installed - automatically used when images are uploaded.'
-                    : 'Installed';
-                info.appendChild(statusLabel);
-                item.appendChild(info);
-
-                const installedBadge = document.createElement('span');
-                installedBadge.style.cssText = 'font-size: 12px; color: var(--success); font-weight: 500; white-space: nowrap;';
-                installedBadge.textContent = 'Installed';
-                item.appendChild(installedBadge);
-            } else if (dl && dl.status === 'downloading') {
-                const progress = dl.progress ?? 0;
-                
-                const progressContainer = document.createElement('div');
-                progressContainer.style.cssText = 'width: 100%; height: 6px; background: rgba(255,255,255,0.05); border-radius: 3px; overflow: hidden; margin-top: 6px;';
-                
-                const progressBar = document.createElement('div');
-                progressBar.style.cssText = `width: ${progress >= 0 ? progress : 100}%; height: 100%; background: var(--accent); transition: width 0.3s;`;
-                progressContainer.appendChild(progressBar);
-                info.appendChild(progressContainer);
-
-                const statusLabel = document.createElement('span');
-                statusLabel.style.cssText = 'font-size: 11px; color: var(--text-muted); margin-top: 4px;';
-                if (progress >= 0) {
-                    statusLabel.textContent = `Downloading: ${progress}% (${(dl.bytes_downloaded / (1024 * 1024)).toFixed(1)} MB / ${(dl.total_bytes / (1024 * 1024)).toFixed(1)} MB)`;
-                } else {
-                    statusLabel.textContent = `Downloading... (${(dl.bytes_downloaded / (1024 * 1024)).toFixed(1)} MB)`;
-                }
-                info.appendChild(statusLabel);
-
-                item.appendChild(info);
-
-                const actionsContainer = document.createElement('div');
-                actionsContainer.style.cssText = 'display: flex; align-items: center; gap: 8px;';
-
-                const dlBadge = document.createElement('span');
-                dlBadge.style.cssText = 'font-size: 12px; color: var(--accent); font-weight: 500; white-space: nowrap;';
-                dlBadge.textContent = '⏳ Downloading...';
-                actionsContainer.appendChild(dlBadge);
-
-                const cancelBtn = document.createElement('button');
-                cancelBtn.className = 'mm-btn mm-btn-muted';
-                cancelBtn.style.cssText = 'padding: 4px 10px; font-size: 12px; background: rgba(239, 68, 68, 0.15); color: #ef4444; border-color: rgba(239, 68, 68, 0.2);';
-                cancelBtn.textContent = 'Cancel';
-                cancelBtn.addEventListener('click', async () => {
-                    cancelBtn.disabled = true;
-                    cancelBtn.textContent = 'Cancelling...';
-                    try {
-                        await NanaAPI.cancelPullModel(modelId);
-                        // Refresh immediately after calling cancel
-                        const nextStatus = await NanaAPI.getPullStatus();
-                        this.renderDownloaderList(nextStatus || {});
-                    } catch (e) {
-                        alert('Cancel failed: ' + e.message);
-                        cancelBtn.disabled = false;
-                        cancelBtn.textContent = 'Cancel';
-                    }
-                });
-                actionsContainer.appendChild(cancelBtn);
-                item.appendChild(actionsContainer);
-            } else {
-                const descSpan = document.createElement('span');
-                descSpan.style.cssText = 'font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);';
-                descSpan.textContent = this._sourceFilesLabel(source);
-                info.appendChild(descSpan);
-
-                if (dl && dl.status === 'completed') {
-                    const statusLabel = document.createElement('span');
-                    statusLabel.style.cssText = 'font-size: 11px; color: var(--success); margin-top: 4px;';
-                    statusLabel.textContent = 'Completed (model is now available)';
-                    info.appendChild(statusLabel);
-                    item.appendChild(info);
-
-                    const completedBadge = document.createElement('span');
-                    completedBadge.style.cssText = 'font-size: 12px; color: var(--success); font-weight: 500;';
-                    completedBadge.textContent = '✓ Completed';
-                    item.appendChild(completedBadge);
-                } else if (dl && dl.status === 'failed') {
-                    const statusLabel = document.createElement('span');
-                    statusLabel.style.cssText = 'font-size: 11px; color: var(--error); margin-top: 4px;';
-                    statusLabel.textContent = `Error: ${dl.error || 'Unknown error'}`;
-                    info.appendChild(statusLabel);
-                    item.appendChild(info);
-
-                    const retryBtn = document.createElement('button');
-                    retryBtn.className = 'mm-btn';
-                    retryBtn.style.cssText = 'padding: 4px 10px; font-size: 12px;';
-                    retryBtn.textContent = 'Retry';
-                    retryBtn.addEventListener('click', () => this.startPull(modelId));
-                    item.appendChild(retryBtn);
-                } else if (dl && dl.status === 'cancelled') {
-                    const statusLabel = document.createElement('span');
-                    statusLabel.style.cssText = 'font-size: 11px; color: var(--text-muted); margin-top: 4px;';
-                    statusLabel.textContent = 'Download cancelled';
-                    info.appendChild(statusLabel);
-                    item.appendChild(info);
-
-                    const dlBtn = document.createElement('button');
-                    dlBtn.className = 'mm-btn';
-                    dlBtn.style.cssText = 'padding: 4px 10px; font-size: 12px;';
-                    dlBtn.textContent = 'Download';
-                    dlBtn.addEventListener('click', () => this.startPull(modelId));
-                    item.appendChild(dlBtn);
-                } else {
-                    item.appendChild(info);
-
-                    const dlBtn = document.createElement('button');
-                    dlBtn.className = 'mm-btn';
-                    dlBtn.style.cssText = 'padding: 4px 10px; font-size: 12px;';
-                    dlBtn.textContent = 'Download';
-                    dlBtn.addEventListener('click', () => this.startPull(modelId));
-                    item.appendChild(dlBtn);
-                }
-            }
-
-            container.appendChild(item);
+        filtered.forEach(item => {
+            container.appendChild(this._buildCardElement(item));
         });
     },
 
-    _sourceFilesLabel(source) {
-        if (source?.type === 'vision') {
-            return 'Requires: model.gguf + mmproj.gguf';
+    _buildCatalog() {
+        const catalogMap = new Map();
+
+        // 1. Add all registry download sources
+        const sources = this.downloadSources || {};
+        for (const modelId in sources) {
+            const src = sources[modelId];
+            catalogMap.set(modelId, {
+                id: modelId,
+                name: src.name,
+                type: src.type || 'text',
+                filename: src.filename || (src.files ? src.files.map(f => f.name).join(', ') : ''),
+                folder: src.folder || modelId,
+                description: src.description || 'Local model component for Project Nana.',
+                source: src,
+                isRegistry: true,
+                localEntry: null,
+            });
         }
-        return source?.filename || '';
+
+        // 2. Add or attach local installed models
+        const localModels = this.localModels || [];
+        for (const local of localModels) {
+            let matchedKey = null;
+            for (const [key, item] of catalogMap.entries()) {
+                if (local.modelType === 'vision' && item.type === 'vision') {
+                    matchedKey = key;
+                    break;
+                }
+                const folder = item.folder || key;
+                if (local.relativePath === `${folder}/${item.filename}` || local.fileName === item.filename) {
+                    matchedKey = key;
+                    break;
+                }
+            }
+
+            if (matchedKey) {
+                const item = catalogMap.get(matchedKey);
+                item.localEntry = local;
+            } else {
+                // Custom imported or unlisted local model
+                const customKey = local.relativePath || local.id;
+                catalogMap.set(customKey, {
+                    id: customKey,
+                    name: local.displayName || local.fileName,
+                    type: local.modelType || 'text',
+                    filename: local.fileName,
+                    folder: local.packagePath || '',
+                    description: `Local installed ${local.modelType || 'text'} model.`,
+                    source: null,
+                    isRegistry: false,
+                    localEntry: local,
+                });
+            }
+        }
+
+        return Array.from(catalogMap.values());
     },
 
-    _isSourceInstalled(modelId, source) {
-        const models = this.localModels || [];
-        if (source?.type === 'vision') {
-            return models.some((m) => (
-                m.modelType === 'vision'
-                && (m.packagePath || '').replace(/\/$/, '') === (source.folder || modelId)
-                && m.available
-            ));
+    _matchesFilter(item) {
+        // Category filter check
+        if (this.selectedCategory !== 'all') {
+            const cat = this.selectedCategory;
+            if (cat === 'reasoning' && item.type !== 'reasoning') return false;
+            if (cat === 'image' && item.type !== 'image') return false;
+            if (cat === 'speech' && item.type !== 'stt' && item.type !== 'tts') return false;
+            if (cat === 'vision' && item.type !== 'vision') return false;
         }
-        const folder = source?.folder || modelId;
-        const filename = source?.filename;
-        return models.some((m) => m.modelType !== 'vision' && m.relativePath === `${folder}/${filename}` && m.available);
+
+        // Search query check
+        if (this.searchQuery) {
+            const q = this.searchQuery;
+            const nameMatch = (item.name || '').toLowerCase().includes(q);
+            const fileMatch = (item.filename || '').toLowerCase().includes(q);
+            const descMatch = (item.description || '').toLowerCase().includes(q);
+            if (!nameMatch && !fileMatch && !descMatch) return false;
+        }
+
+        return true;
     },
 
-    async startPull(modelId) {
-        try {
-            await NanaAPI.pullModel(modelId);
-            this.startStatusPolling();
-        } catch (e) {
-            alert('Failed to start download: ' + e.message);
+    _buildCardElement(item) {
+        const card = document.createElement('div');
+        card.className = 'model-card-item';
+
+        const isInstalled = Boolean(item.localEntry && item.localEntry.available);
+        const isActive = Boolean(
+            this.currentModel &&
+            this.currentModel.loaded &&
+            item.localEntry &&
+            this.currentModel.relativePath === item.localEntry.relativePath
+        );
+        const dlStatus = this.pullStatus[item.id];
+
+        // ─── Left Section ─────────────────────────────────────────────────────
+        const left = document.createElement('div');
+        left.className = 'model-card-left';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'model-card-title-row';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'model-card-name';
+        nameSpan.textContent = item.name;
+        titleRow.appendChild(nameSpan);
+
+        // Category Tag Pill
+        const pill = document.createElement('span');
+        pill.className = `model-tag-pill model-tag-${item.type || 'text'}`;
+        if (item.type === 'reasoning') pill.textContent = 'REASONING';
+        else if (item.type === 'image') pill.textContent = 'IMAGE GEN';
+        else if (item.type === 'stt' || item.type === 'tts') pill.textContent = 'SPEECH';
+        else if (item.type === 'vision') pill.textContent = 'VISION';
+        else pill.textContent = 'TEXT';
+        titleRow.appendChild(pill);
+        left.appendChild(titleRow);
+
+        const filenameSpan = document.createElement('span');
+        filenameSpan.className = 'model-card-filename';
+        let sizeLabel = '';
+        if (item.localEntry && item.localEntry.size) {
+            sizeLabel = ` • ${(item.localEntry.size / (1024 * 1024)).toFixed(1)} MB`;
         }
-    },
+        filenameSpan.textContent = `${item.filename || item.id}${sizeLabel}`;
+        left.appendChild(filenameSpan);
+
+        // ─── Center Section ───────────────────────────────────────────────────
+        const center = document.createElement('div');
+        center.className = 'model-card-center';
+        let note = item.description;
+        if (item.type === 'image') note += ' • RTX 4050 Optimized (8GB VRAM)';
+        else if (item.type === 'reasoning') note += ' • Deep thinking & hard logic';
+        else if (item.type === 'vision') note += ' • Multimodal screenshot analysis';
+        center.textContent = note;
+
+        // ─── Right Section (Actions & Status) ──────────────────────────────────
+        const right = document.createElement('div');
+        right.className = 'model-card-right';
+
+        if (dlStatus && dlStatus.status === 'downloading') {
+            const progress = dlStatus.progress ?? 0;
+            const progressWrap = document.createElement('div');
+            progressWrap.style.cssText = 'display: flex; flex-direction: column; gap: 4px; min-width: 160px;';
+
+            const pLabel = document.createElement('span');
+            pLabel.style.cssText = 'font-size: 11px; color: var(--accent); font-weight: 600;';
+            pLabel.textContent = `Downloading: ${progress}%`;
+            progressWrap.appendChild(pLabel);
+
+            const pBarBg = document.createElement('div');
+            pBarBg.style.cssText = 'width: 100%; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden;';
+            const pBar = document.createElement('div');
+            pBar.style.cssText = `width: ${progress >= 0 ? progress : 100}%; height: 100%; background: var(--accent); transition: width 0.3s;`;
+            pBarBg.appendChild(pBar);
+            progressWrap.appendChild(pBarBg);
+
+            right.appendChild(progressWrap);
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.className = 'mm-action-btn mm-action-btn-back';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.addEventListener('click', async () => {
+                cancelBtn.disabled = true;
+                await NanaAPI.cancelPullModel(item.id);
+                this.refresh();
+            });
+            right.appendChild(cancelBtn);
+
+        } else if (isInstalled) {
+            if (isActive) {
+                const activePill = document.createElement('span');
+                activePill.style.cssText = 'font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: var(--radius-sm); background: rgba(52, 211, 153, 0.15); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.3);';
+                activePill.textContent = '● Active / Loaded';
+                right.appendChild(activePill);
+            } else if (item.localEntry && item.type !== 'vision' && item.type !== 'image' && item.type !== 'stt' && item.type !== 'tts') {
+                const loadBtn = document.createElement('button');
+                loadBtn.className = 'mm-action-btn';
+                loadBtn.textContent = 'Load into VRAM';
+                loadBtn.addEventListener('click', async () => {
+                    loadBtn.disabled = true;
+                    loadBtn.textContent = 'Loading...';
+                    try {
+                        await NanaAPI.loadModel(item.localEntry.relativePath);
+                        this.refresh();
+                    } catch (e) {
+                        alert('Load failed: ' + e.message);
+                        loadBtn.disabled = false;
+                        loadBtn.textContent = 'Load into VRAM';
+                    }
+                });
+                right.appendChild(loadBtn);
+
+                const defBtn = document.createElement('button');
+                defBtn.className = 'mm-action-btn mm-action-btn-secondary';
+                defBtn.textContent = 'Set Default';
+                defBtn.addEventListener('click', async () => {
+                    await NanaAPI.setDefaultModel(item.localEntry.relativePath);
+                    this.refresh();
+                });
+                right.appendChild(defBtn);
+            } else {
+                const readyPill = document.createElement('span');
+                readyPill.style.cssText = 'font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: var(--radius-sm); background: rgba(52, 211, 153, 0.15); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.3);';
+                readyPill.textContent = '✓ Downloaded / Ready';
+                right.appendChild(readyPill);
+            }
+
+        } else if (item.isRegistry) {
+            const dlBtn = document.createElement('button');
+            dlBtn.className = 'mm-action-btn';
+            dlBtn.textContent = 'Download';
+            dlBtn.addEventListener('click', async () => {
+                dlBtn.disabled = true;
+                dlBtn.textContent = 'Starting...';
+                try {
+                    await NanaAPI.pullModel(item.id);
+                    this.startStatusPolling();
+                } catch (e) {
+                    alert('Download failed: ' + e.message);
+                    dlBtn.disabled = false;
+                    dlBtn.textContent = 'Download';
+                }
+            });
+            right.appendChild(dlBtn);
+        }
+
+        card.appendChild(left);
+        card.appendChild(center);
+        card.appendChild(right);
+
+        return card;
+    }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
