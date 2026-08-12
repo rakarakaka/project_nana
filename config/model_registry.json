@@ -1,5 +1,21 @@
 [
   {
+    "id": "deepseek-r1-distill-14b/DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+    "relativePath": "deepseek-r1-distill-14b/DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+    "fileName": "DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+    "displayName": "deepseek-r1-distill-14b / DeepSeek-R1-Distill-Qwen-14B-Q4_K_M",
+    "filePath": "C:\\Users\\LENOV\\Documents\\porto raka\\web\\project nana\\models\\deepseek-r1-distill-14b\\DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+    "size": 1466704201,
+    "modelType": "reasoning",
+    "quantization": "Q4_K_M",
+    "lastModified": "2026-08-12T02:37:46.641416+00:00",
+    "available": true,
+    "status": "ready",
+    "visionSetupRequired": false,
+    "loaded": false,
+    "runtime": "standalone"
+  },
+  {
     "id": "piper-tts/piper-sarah.onnx",
     "relativePath": "piper-tts/piper-sarah.onnx",
     "fileName": "piper-sarah.onnx",

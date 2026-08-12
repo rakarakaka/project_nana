@@ -165,6 +165,17 @@ function setupEventListeners() {
         };
     });
 
+    // Settings view route binding
+    document.querySelectorAll('.btn-toggle-settings, #btnToggleSettings').forEach(btn => {
+        btn.onclick = (e) => {
+            if (e) e.preventDefault();
+            if (window.setView) {
+                window.setView(window.activeView === "settings" ? "chat" : "settings");
+            }
+        };
+    });
+
+
     // Search chats
     const searchChatsInput = document.getElementById('searchChatsInput');
     if (searchChatsInput) {

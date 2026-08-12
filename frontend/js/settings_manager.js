@@ -18,9 +18,11 @@ const SettingsManager = {
 
         this.initCustomSelects();
         this.initProfileAndVoice();
+        this.loadAll();
 
         if (btnToggle) {
-            btnToggle.addEventListener('click', () => {
+            btnToggle.addEventListener('click', (e) => {
+                e.preventDefault();
                 if (window.activeView === "settings") {
                     window.setView("chat");
                 } else {
@@ -30,7 +32,8 @@ const SettingsManager = {
         }
 
         if (btnBack) {
-            btnBack.addEventListener('click', () => {
+            btnBack.addEventListener('click', (e) => {
+                e.preventDefault();
                 window.setView("chat");
             });
         }
