@@ -66,8 +66,8 @@
                 <div class="messages" id="messages">
                     <!-- Welcome message -->
                     <div class="welcome-screen" id="welcomeScreen">
-                        <h2>Hello! I'm Nana</h2>
-                        <p>Your dedicated local AI companion & media agent. I can chat, generate images, analyze vision input, and synthesize speech — 100% local and private.</p>
+                        <h2 class="welcome-title">Hello! I'm Nana</h2>
+                        <p class="welcome-subtitle">Your dedicated local AI companion & media agent. I can chat, generate images, analyze vision input, and synthesize speech — 100% local and private.</p>
                         <div class="welcome-cards">
                             <button class="welcome-card" onclick="setPrompt('Generate a detailed 3D concept art sheet of a futuristic companion')">
                                 <span class="card-icon">🎨</span>
@@ -137,7 +137,7 @@
                                         <!-- populated by js -->
                                     </div>
                                     <div class="model-picker-footer" style="padding: 8px; border-top: 1px solid rgba(255,255,255,0.05);">
-                                        <label class="btn-import-model" style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; background: rgba(255,255,255,0.05); border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--text-primary); transition: all 0.2s;">
+                                        <label class="btn-import-model-footer">
                                             <input type="file" id="ggufInput" accept=".gguf" style="display:none;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                                             Import .gguf (copy to models folder)
@@ -145,7 +145,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <label class="council-mode-toggle-container" title="Council Mode (Run multiple models inline)" style="display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; font-size: 12px; color: var(--text-secondary); background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 4px 8px; border-radius: var(--radius-sm); transition: all 0.2s; margin-left: 8px;">
+                            <label class="council-mode-label" title="Council Mode (Run multiple models inline)">
                                 <input type="checkbox" id="chkCouncilMode" style="cursor: pointer; accent-color: var(--accent);">
                                 <span>Council Mode</span>
                             </label>
@@ -160,53 +160,67 @@
         </main>
 
         <!-- ─── Model Manager Full-Page View ─────────────────────── -->
-        <main class="models-page hidden" id="modelsPage">
-            <header class="models-header">
-                <div class="models-header-left">
-                    <h1 class="models-header-title">Model Management</h1>
-                    <p class="models-dir-line">Local Storage: <code id="modelsDirDisplay">—</code></p>
-                </div>
-                <div class="models-header-actions">
-                    <button type="button" id="btnModelsRescan" class="mm-action-btn">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6"/><path d="M2 11.5a10 10 0 0 1 18.8-4.3L21.5 8M22 12.5a10 10 0 0 1-18.8 4.3L2.5 16"/></svg>
-                        <span>Rescan Models</span>
-                    </button>
-                    <button type="button" id="btnModelsOpenFolder" class="mm-action-btn mm-action-btn-secondary">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                        <span>Open Folder</span>
-                    </button>
-                    <button type="button" id="btnModelsBack" class="mm-action-btn mm-action-btn-back">
-                        ← Back to Chat
-                    </button>
-                </div>
+        <main class="settings-page hidden" id="modelsPage">
+            <header class="settings-header">
+                <h1 style="font-size: 15px; font-weight: 500; color: var(--text-primary); margin: 0;">Model Management</h1>
+                <button type="button" id="btnModelsBack" class="btn-back-chat">
+                    ← Back to Chat
+                </button>
             </header>
 
-            <div class="models-control-bar">
-                <div class="models-search-wrap">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    <input type="text" id="modelsSearchInput" placeholder="Filter models by name or filename..." autocomplete="off">
-                </div>
-                <div class="models-category-tabs" id="modelsCategoryTabs">
-                    <button type="button" class="models-tab active" data-category="all">All Models</button>
-                    <button type="button" class="models-tab" data-category="reasoning">🧠 Reasoning</button>
-                    <button type="button" class="models-tab" data-category="image">🎨 Image Generation</button>
-                    <button type="button" class="models-tab" data-category="speech">🎙️ Speech & Voice</button>
-                    <button type="button" class="models-tab" data-category="vision">👁️ Vision</button>
-                </div>
-            </div>
+            <div class="settings-container">
+                <!-- Card 1: Local Storage & Controls -->
+                <div class="settings-card">
+                    <div class="settings-card-header">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                        <h3>Local Storage & Management</h3>
+                    </div>
+                    <div class="settings-card-body">
+                        <div class="settings-field">
+                            <span class="settings-label">STORAGE DIRECTORY</span>
+                            <div class="models-dir-display" id="modelsDirDisplay">
+                                data/models
+                            </div>
+                        </div>
 
-            <div class="models-container">
-                <div id="modelsCardsContainer" class="models-cards-grid">
-                    <!-- Model cards dynamically populated by JavaScript -->
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button type="button" id="btnModelsRescan" class="settings-secondary-btn">
+                                🔄 Rescan Models
+                            </button>
+                            <button type="button" id="btnModelsOpenFolder" class="settings-secondary-btn">
+                                📁 Open Folder
+                            </button>
+                        </div>
+
+                        <div class="settings-field" style="margin-top: 8px;">
+                            <span class="settings-label">SEARCH & CATEGORY FILTER</span>
+                            <input type="text" id="modelsSearchInput" class="settings-control" placeholder="Search models by name, filename, or capability..." autocomplete="off">
+                            
+                            <div class="models-category-tabs" id="modelsCategoryTabs" style="margin-top: 10px;">
+                                <button type="button" class="models-tab active" data-category="all">All Models</button>
+                                <button type="button" class="models-tab" data-category="reasoning">🧠 Reasoning</button>
+                                <button type="button" class="models-tab" data-category="coding">💻 Coding</button>
+                                <button type="button" class="models-tab" data-category="multimodal">👁️ Multimodal</button>
+                                <button type="button" class="models-tab" data-category="lightweight">⚡ Lightweight</button>
+                                <button type="button" class="models-tab" data-category="image">🎨 Image Gen</button>
+                                <button type="button" class="models-tab" data-category="speech">🎙️ Speech Agent</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dynamic Model Section Cards (Populated by models_manager.js) -->
+                <div id="modelsCardsContainer" style="display: flex; flex-direction: column; gap: 32px;">
+                    <!-- Model category section cards rendered here -->
                 </div>
             </div>
         </main>
 
         <!-- ─── Settings page ─────────────────────────────── -->
         <main class="settings-page hidden" id="settingsPage">
-            <header class="settings-header" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--surface-border); background: rgba(10, 10, 15, 0.8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10;">
+            <header class="settings-header">
                 <h1 style="font-size: 15px; font-weight: 500; color: var(--text-primary); margin: 0;">Settings</h1>
-                <button type="button" id="btnSettingsBack" style="background: transparent; border: 1px solid var(--surface-border); color: var(--text-secondary); cursor: pointer; padding: 6px 12px; border-radius: var(--radius-sm); font-size: 12px; transition: all 0.2s;">
+                <button type="button" id="btnSettingsBack" class="btn-back-chat">
                     ← Back to Chat
                 </button>
             </header>
@@ -417,11 +431,10 @@
 
 
 
-    <script src="/static/js/api.js"></script>
-    <script src="/static/js/chat.js"></script>
-    <script src="/static/js/workspace.js"></script>
-    <script src="/static/js/models_manager.js"></script>
-    <script src="/static/js/settings_manager.js"></script>
-    <script src="/static/js/app.js"></script>
+    <script src="/static/js/api.js" defer></script>
+    <script src="/static/js/chat.js" defer></script>
+    <script src="/static/js/models_manager.js" defer></script>
+    <script src="/static/js/settings_manager.js" defer></script>
+    <script src="/static/js/app.js" defer></script>
 </body>
 </html>

@@ -10,6 +10,7 @@ import wave
 import math
 import logging
 import asyncio
+import uuid
 from pathlib import Path
 from typing import Optional, Dict, Any
 
@@ -39,7 +40,8 @@ class SpeechService:
         await vram_manager.prepare_for_workload("speech")
 
         def _run_whisper():
-            temp_path = SPEECH_DIR / f"temp_{filename}"
+            ext = ".webm" if audio_bytes.startswith(b"\x1a\x45\xdf\xa3") or "webm" in filename.lower() else ".wav"
+            temp_path = SPEECH_DIR / f"temp_{uuid.uuid4().hex[:10]}{ext}"
             try:
                 temp_path.write_bytes(audio_bytes)
                 

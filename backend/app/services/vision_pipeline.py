@@ -9,7 +9,7 @@ import logging
 import time
 from pathlib import Path
 
-from app.config import STANDALONE_N_CTX, STANDALONE_N_GPU_LAYERS, STANDALONE_N_THREADS
+from app.config import STANDALONE_N_GPU_LAYERS, STANDALONE_N_THREADS
 from app.services.llama_runtime import LlamaRuntime
 from app.services.model_manager import model_manager
 
@@ -100,7 +100,7 @@ async def analyze_screenshot(
     try:
         _vision_runtime.load_model(
             model_path=main_model_path,
-            n_ctx=min(STANDALONE_N_CTX, 4096),
+            n_ctx=2048,
             n_threads=STANDALONE_N_THREADS,
             n_gpu_layers=STANDALONE_N_GPU_LAYERS,
         )

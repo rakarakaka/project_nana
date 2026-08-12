@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.services.settings_service import load_settings, set_default_model_path
 from app.services.llama_runtime import llama_runtime
-from app.config import APP_DIR, USER_DATA_DIR, CONFIG_DATA_DIR
+from app.config import APP_DIR, USER_DATA_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ _MIN_GGUF_SIZE = 100 * 1024 * 1024
 
 # User-facing models folder at project root (or NANA_DATA_DIR):
 MODELS_DIR = USER_DATA_DIR / "models"
-REGISTRY_FILE = CONFIG_DATA_DIR / "model_registry.json"
+REGISTRY_FILE = USER_DATA_DIR / "config" / "model_registry.json"
 
 # Filename hints for quantization (order: more specific first)
 _QUANT_TOKENS = (

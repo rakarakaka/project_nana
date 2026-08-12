@@ -22,12 +22,18 @@ from app.config import (
     CODER_TEMPERATURE,
     SYSTEM_PROMPT,
     MAX_CONTEXT_MESSAGES,
-    STANDALONE_N_CTX,
     STANDALONE_N_THREADS,
     STANDALONE_N_GPU_LAYERS,
 )
 
 logger = logging.getLogger(__name__)
+
+
+async def _safe_background_task(coro, task_name: str):
+    try:
+        await coro
+    except Exception as e:
+        logger.error("Background task '%s' failed: %s", task_name, e)
 
 
 def _resolve_generation_path(model: Optional[str]) -> Path:
@@ -117,6 +123,18 @@ async def process_chat(
                 yield {"token": "", "done": True, "conversation_id": conversation_id}
                 return
 
+        settings = load_settings()
+        context_size = settings.get("contextSize", 4096)
+        max_new_tokens = settings.get("maxNewTokens", 512)
+        retrieval_depth = settings.get("memoryRetrievalDepth", 10)
+        persona_enabled = True
+        memory_enabled = True
+
+        # Retrieve context of previous messages up to retrieval_depth
+        context_messages = await memory.get_context_messages(
+            conversation_id, limit=retrieval_depth
+        )
+
         await memory.add_message(
             conversation_id=conversation_id,
             role="user",
@@ -125,19 +143,8 @@ async def process_chat(
             image_analysis=image_analysis,
         )
 
-        settings = load_settings()
-        context_size = settings.get("contextSize", 4096)
-        max_new_tokens = settings.get("maxNewTokens", 512)
-        retrieval_depth = settings.get("memoryRetrievalDepth", 10)
-        persona_enabled = True
-        memory_enabled = True
-
-        context_messages = await memory.get_context_messages(
-            conversation_id, limit=4
-        )
-
         prompt_parts = []
-        for msg in context_messages[:-1]:
+        for msg in context_messages:
             prefix = "User" if msg["role"] == "user" else "Assistant"
             prompt_parts.append(f"{prefix}: {msg['content']}")
 
@@ -245,7 +252,7 @@ async def process_chat(
                 if system_prompt:
                     messages_payload.append({"role": "system", "content": system_prompt})
                 
-                for msg in context_messages[:-1]:
+                for msg in context_messages:
                     messages_payload.append({"role": msg["role"], "content": msg["content"]})
                     
                 text_prompt = message
@@ -323,9 +330,9 @@ async def process_chat(
 
         # Trigger background memory extraction if enabled
         if memory_enabled:
-            asyncio.create_task(user_memory.extract_memory_from_chat(conversation_id))
-            asyncio.create_task(user_memory.generate_and_store_conversation_summary(conversation_id))
-            asyncio.create_task(vision_memory.extract_and_update_corrections(conversation_id))
+            asyncio.create_task(_safe_background_task(user_memory.extract_memory_from_chat(conversation_id), "extract_memory"))
+            asyncio.create_task(_safe_background_task(user_memory.generate_and_store_conversation_summary(conversation_id), "store_summary"))
+            asyncio.create_task(_safe_background_task(vision_memory.extract_and_update_corrections(conversation_id), "vision_corrections"))
 
     except Exception as e:
         logger.error("Generation failed: %s", e)

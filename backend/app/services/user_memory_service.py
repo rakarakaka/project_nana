@@ -159,8 +159,8 @@ class UserMemoryService:
         from app.services.memory_service import memory as db_memory
         from app.services.lance_service import lance_service
 
-        if not llama_runtime.is_loaded:
-            logger.debug("Local GGUF model not loaded; skipping summary extraction.")
+        if not getattr(llama_runtime, "is_loaded", False) or getattr(llama_runtime, "_model", None) is None:
+            logger.debug("Local GGUF model not loaded or busy; skipping summary extraction.")
             return
 
         # Fetch messages in conversation
@@ -211,8 +211,8 @@ Summary:"""
         """Asynchronously extract updated user profile facts using the loaded GGUF model."""
         from app.services.memory_service import memory as db_memory
 
-        if not llama_runtime.is_loaded:
-            logger.debug("Local GGUF model not loaded; skipping memory extraction.")
+        if not getattr(llama_runtime, "is_loaded", False) or getattr(llama_runtime, "_model", None) is None:
+            logger.debug("Local GGUF model not loaded or busy; skipping memory extraction.")
             return
 
         async with self._lock:

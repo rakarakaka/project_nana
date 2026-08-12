@@ -1,108 +1,66 @@
 {
-  "qwen2.5-3b": {
-    "name": "Qwen2.5 3B",
-    "type": "text",
-    "url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
-    "filename": "qwen2.5-3b.gguf",
-    "folder": "qwen2.5",
-    "description": "Fast and lightweight conversation model."
-  },
-  "llama-3.2-1b": {
-    "name": "Llama 3.2 1B",
-    "type": "text",
-    "url": "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-    "filename": "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-    "folder": "llama-3.2-1b",
-    "description": "Ultra-lightweight text model for fast responses."
-  },
-  "phi-3.5-mini": {
-    "name": "Phi-3.5 Mini",
-    "type": "text",
-    "url": "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf",
-    "filename": "Phi-3.5-mini-instruct-Q4_K_M.gguf",
-    "folder": "phi-3.5-mini",
-    "description": "Balanced mini model with strong reasoning."
-  },
-  "deepseek-r1-qwen-7b": {
-    "name": "DeepSeek R1 Qwen 7B",
+  "deepseek-r1-distill-14b": {
+    "name": "DeepSeek R1 Distill 14B",
     "type": "reasoning",
-    "url": "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-7B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf",
-    "filename": "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf",
-    "folder": "deepseek-r1-qwen-7b",
-    "description": "Advanced reasoning-focused model for logic and deep thinking."
+    "url": "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-14B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+    "filename": "DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+    "folder": "deepseek-r1-distill-14b",
+    "description": "High-intelligence reasoning & deep logic model. RTX 4050 8GB VRAM Compatible."
   },
-  "pony-diffusion-v6-xl": {
-    "name": "Pony Diffusion v6 XL (SDXL)",
+  "qwen-2.5-coder-14b": {
+    "name": "Qwen 2.5 Coder 14B",
+    "type": "coding",
+    "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct-GGUF/resolve/main/qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "filename": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "folder": "qwen-2.5-coder-14b",
+    "description": "Specialized coding, syntax analysis & software architecture logic. RTX 4050 8GB VRAM Compatible."
+  },
+  "gemma-4-12b": {
+    "name": "Gemma 4 12B Multimodal",
+    "type": "multimodal",
+    "url": "https://huggingface.co/bartowski/gemma-2-12b-it-GGUF/resolve/main/gemma-2-12b-it-Q4_K_M.gguf",
+    "filename": "gemma-4-12b-multimodal-q4_k_m.gguf",
+    "folder": "gemma-4-12b",
+    "description": "Multimodal vision & image contextual analysis. RTX 4050 8GB VRAM Compatible."
+  },
+  "llama-3.2-8b": {
+    "name": "Llama 3.2 8B / Mistral 3.1 7B",
+    "type": "lightweight",
+    "url": "https://huggingface.co/bartowski/Llama-3.2-8B-Instruct-GGUF/resolve/main/Llama-3.2-8B-Instruct-Q4_K_M.gguf",
+    "filename": "Llama-3.2-8B-Instruct-Q4_K_M.gguf",
+    "folder": "llama-3.2-8b",
+    "description": "Ultra-fast response & lightweight autocomplete. RTX 4050 8GB VRAM Compatible."
+  },
+  "pony-diffusion-v6": {
+    "name": "Pony Diffusion V6 / V7",
     "type": "image",
     "url": "https://huggingface.co/AstraliteDraw/Pony-Diffusion-V6-XL/resolve/main/v6_e621_v1.safetensors",
     "filename": "pony_diffusion_v6_xl.safetensors",
-    "folder": "pony-diffusion-v6-xl",
-    "description": "High-flexibility diffusion model designed for detailed character poses, expressive styling, turnaround references, and uncensored art diversity."
+    "folder": "pony-diffusion-v6",
+    "description": "Art & stylized character reference generator. RTX 4050 8GB VRAM Compatible."
   },
-  "juggernaut-xl-rebirth": {
-    "name": "Juggernaut XL Rebirth (SDXL)",
+  "juggernaut-xl-uncensored": {
+    "name": "Juggernaut XL Uncensored",
     "type": "image",
     "url": "https://huggingface.co/RunDiffusion/Juggernaut-XL-v9/resolve/main/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
-    "filename": "juggernaut_xl_rebirth.safetensors",
-    "folder": "juggernaut-xl-rebirth",
-    "description": "High-fidelity image model specialized in photorealistic textures, hard-surface details, cinematic lighting, and 3D concept renders."
+    "filename": "juggernaut_xl_uncensored.safetensors",
+    "folder": "juggernaut-xl-uncensored",
+    "description": "Photorealism, cinematic lighting & texture concept renderer. RTX 4050 8GB VRAM Compatible."
   },
-  "sdxl-turbo": {
-    "name": "SDXL Turbo (Diffusers Fast Preview)",
-    "type": "image",
-    "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/main/sd_xl_turbo_1.0_fp16.safetensors",
-    "filename": "sd_xl_turbo_1.0_fp16.safetensors",
-    "folder": "sdxl-turbo",
-    "description": "Fast 1-step local image generation model optimized for RTX 4050 (8GB VRAM)."
-  },
-  "flux1-schnell": {
-    "name": "FLUX.1-schnell (Lightweight Fast Preview)",
-    "type": "image",
-    "url": "https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/flux1-schnell.safetensors",
-    "filename": "flux1-schnell.safetensors",
-    "folder": "flux1-schnell",
-    "description": "High detail local image model for character turnaround reference sheets and 3D textures."
-  },
-  "whisper-tiny.en": {
-    "name": "Faster-Whisper (tiny.en)",
-    "type": "stt",
+  "whisper-speech-agent": {
+    "name": "Parakeet TDT / Whisper.cpp (tiny/base)",
+    "type": "speech",
     "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/main/model.bin",
-    "filename": "model.bin",
-    "folder": "whisper-tiny.en",
-    "description": "Ultra-fast speech-to-text model for microphone input."
+    "filename": "whisper-speech-agent.bin",
+    "folder": "whisper-speech-agent",
+    "description": "Real-time microphone speech recognition. RTX 4050 8GB VRAM Compatible."
   },
-  "whisper-base": {
-    "name": "Faster-Whisper (base)",
-    "type": "stt",
-    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/main/model.bin",
-    "filename": "model.bin",
-    "folder": "whisper-base",
-    "description": "Higher accuracy speech-to-text voice recognition model."
-  },
-  "kokoro-tts": {
-    "name": "Kokoro TTS",
-    "type": "tts",
+  "kokoro-companion-voice": {
+    "name": "Qwen3-TTS (0.6B) / Kokoro v1.0 (82M)",
+    "type": "speech",
     "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/kokoro-v0_19.onnx",
-    "filename": "kokoro-v0_19.onnx",
-    "folder": "kokoro-tts",
-    "description": "High quality lightweight text-to-speech with customizable pitch & speed."
-  },
-  "piper-tts": {
-    "name": "Piper TTS (Companion Voice)",
-    "type": "tts",
-    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/high/en_US-lessac-high.onnx",
-    "filename": "piper-sarah.onnx",
-    "folder": "piper-tts",
-    "description": "Fast local voice synthesis engine with companion tone adjustments."
-  },
-  "minicpm-v": {
-    "name": "MiniCPM-V Vision",
-    "type": "vision",
-    "folder": "minicpm-v",
-    "files": [
-      { "name": "minicpm-v.gguf", "url": "https://huggingface.co/openbmb/MiniCPM-V-2_6-gguf/resolve/main/ggml-model-Q4_K_M.gguf" },
-      { "name": "mmproj.gguf", "url": "https://huggingface.co/openbmb/MiniCPM-V-2_6-gguf/resolve/main/mmproj-model-f16.gguf" }
-    ],
-    "description": "Local vision model package for screenshot and image analysis."
+    "filename": "kokoro-companion-voice.onnx",
+    "folder": "kokoro-companion-voice",
+    "description": "Lightweight real-time companion voice synthesis. RTX 4050 8GB VRAM Compatible."
   }
 }

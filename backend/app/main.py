@@ -6,13 +6,25 @@ and serves the frontend static files.
 """
 
 import logging
+import os
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
+from app.config import DATA_DIR
+
 API_TOKEN = secrets.token_hex(32)
-print(f"NANA_API_TOKEN:{API_TOKEN}", flush=True)
+TOKEN_FILE = DATA_DIR / ".api_token"
+try:
+    TOKEN_FILE.write_text(API_TOKEN, encoding="utf-8")
+    if hasattr(os, "chmod"):
+        try:
+            os.chmod(TOKEN_FILE, 0o600)
+        except Exception:
+            pass
+except Exception as _e:
+    logging.getLogger("nana").warning("Failed to write token file: %s", _e)
 
 # pyrefly: ignore [missing-import]
 from fastapi import FastAPI
@@ -23,6 +35,7 @@ from fastapi.staticfiles import StaticFiles
 # pyrefly: ignore [missing-import]
 from fastapi.responses import FileResponse
 
+from app.config import DATA_DIR
 from app.routers import chat, screenshot, memory, models, media, speech
 from app.services.llama_runtime import llama_runtime
 from app.services.model_manager import model_manager
@@ -53,31 +66,37 @@ async def lifespan(app: FastAPI):
     logger.info("  Project Nana v1.2 — Dedicated Reasoning, Memory & Media Agent")
     logger.info("=" * 60)
 
-    await memory_svc.initialize()
-    logger.info("✓ Database initialized")
-
-    model_manager.ensure_directories()
     try:
+        await memory_svc.initialize()
+        logger.info("✓ Database initialized")
+    except Exception as e:
+        logger.warning("Database init non-fatal warning: %s", e)
+
+    try:
+        model_manager.ensure_directories()
         model_manager.scan_models()
     except Exception as e:
         logger.warning("Initial model scan failed (non-fatal): %s", e)
 
-    n_models = len(model_manager.detected)
+    n_models = len(getattr(model_manager, "detected", []))
     if n_models:
         logger.info("✓ Found %d local GGUF model(s) under %s", n_models, model_manager.get_models_root())
     else:
         logger.info("  No .gguf models found yet — add files to %s", model_manager.get_models_root())
 
-    if llama_runtime.is_available:
+    if getattr(llama_runtime, "is_available", False):
         logger.info("✓ Local inference runtime ready (llama-cpp-python)")
     else:
         logger.warning("⚠ llama-cpp-python not installed — text inference unavailable")
 
-    settings = load_settings()
-    if settings.get("autoScanModels", True) and n_models:
-        chosen = model_manager.apply_auto_default_selection()
-        if chosen:
-            logger.info("  Default model selection: %s", chosen)
+    try:
+        settings = load_settings()
+        if settings.get("autoScanModels", True) and n_models:
+            chosen = model_manager.apply_auto_default_selection()
+            if chosen:
+                logger.info("  Default model selection: %s", chosen)
+    except Exception as e:
+        logger.warning("Auto model selection warning (non-fatal): %s", e)
 
     logger.info("─" * 60)
     logger.info("  Nana is ready at http://127.0.0.1:8777")
@@ -86,16 +105,22 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Shutting down...")
-    if llama_runtime.is_loaded:
-        llama_runtime.unload_model()
-    await memory_svc.close()
+    try:
+        if getattr(llama_runtime, "is_loaded", False):
+            llama_runtime.unload_model()
+    except Exception as e:
+        logger.warning("Shutdown unload error: %s", e)
+    try:
+        await memory_svc.close()
+    except Exception as e:
+        logger.warning("Shutdown memory close error: %s", e)
 
 
 # ─── App ──────────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="Project Nana",
     description="Local AI Desktop Assistant",
-    version="0.1.0",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
@@ -171,4 +196,7 @@ async def serve_index():
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
+MEDIA_DIR = DATA_DIR / "generated_media"
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

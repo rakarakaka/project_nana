@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.config import STANDALONE_N_CTX, STANDALONE_N_GPU_LAYERS, STANDALONE_N_THREADS
+from app.config import STANDALONE_N_GPU_LAYERS, STANDALONE_N_THREADS
 from app.services.llama_runtime import llama_runtime
 from app.services.model_manager import model_manager
 from app.services.settings_service import load_settings, save_settings, set_default_model_path, set_last_loaded_model
@@ -168,7 +168,7 @@ async def load_model(req: LoadModelRequest):
         )
 
     s = load_settings()
-    n_ctx = s.get("contextSize", STANDALONE_N_CTX)
+    n_ctx = s.get("contextSize", 4096)
 
     try:
         llama_runtime.load_model(
@@ -202,39 +202,63 @@ async def unload_model():
 @router.get("/current")
 async def get_current_model():
     try:
-        root = model_manager.get_models_root_abs()
-        if not llama_runtime.is_loaded or not llama_runtime._model_path:
+        root = ""
+        try:
+            root = model_manager.get_models_root_abs()
+        except Exception:
+            pass
+
+        is_loaded = False
+        model_path = None
+        model_name = None
+        is_avail = False
+
+        if llama_runtime is not None:
+            try:
+                is_avail = bool(getattr(llama_runtime, "is_available", False))
+                is_loaded = bool(getattr(llama_runtime, "is_loaded", False))
+                model_path = getattr(llama_runtime, "_model_path", None)
+                model_name = getattr(llama_runtime, "loaded_model_name", None)
+            except Exception:
+                pass
+
+        if not is_loaded or not model_path:
             return {
+                "model": None,
                 "loaded": False,
                 "modelPath": None,
                 "relativePath": None,
                 "modelName": None,
                 "modelsDirectory": root,
-                "runtime_available": llama_runtime.is_available,
+                "runtime_available": is_avail,
             }
-        abs_path = Path(llama_runtime._model_path).resolve()
+
+        abs_path = Path(model_path).resolve()
         abs_str = str(abs_path)
         rel: Optional[str] = None
         try:
             rel = model_manager._to_relative_posix(abs_path)
-        except ValueError:
+        except Exception:
             rel = None
+
         return {
+            "model": rel or abs_str,
             "loaded": True,
             "modelPath": abs_str,
             "relativePath": rel,
-            "modelName": llama_runtime.loaded_model_name,
+            "modelName": model_name,
             "modelsDirectory": root,
-            "runtime_available": llama_runtime.is_available,
+            "runtime_available": is_avail,
         }
     except Exception as e:
         logger.exception("Failed to get current model: %s", e)
         return {
+            "model": None,
             "loaded": False,
             "modelPath": None,
             "relativePath": None,
             "modelName": None,
-            "modelsDirectory": model_manager.get_models_root_abs(),
+            "modelsDirectory": "",
             "runtime_available": False,
             "error": str(e),
         }
@@ -290,6 +314,11 @@ class SettingsUpdateRequest(BaseModel):
     chatHistoryLimit: Optional[int] = None
     personaEnabled: Optional[bool] = None
     memoryEnabled: Optional[bool] = None
+    voiceProfile: Optional[str] = None
+    voicePitch: Optional[float] = None
+    voiceSpeed: Optional[float] = None
+    voiceWarmth: Optional[str] = None
+    userName: Optional[str] = None
 
 
 @router.get("/settings")

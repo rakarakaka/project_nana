@@ -77,5 +77,7 @@ async def update_user_memory(data: dict):
 async def clear_all_memories():
     """Clear all memories from SQLite and LanceDB."""
     from app.services.user_memory_service import user_memory
+    from app.services.lance_service import lance_service
     await user_memory.clear_memory_async()
+    await lance_service.clear_all()
     return {"ok": True}

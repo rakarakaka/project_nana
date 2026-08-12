@@ -7,11 +7,12 @@ import json
 import logging
 from typing import Any, Dict, Optional
 
-from app.config import CONFIG_DATA_DIR
+from app.config import USER_DATA_DIR
 
 logger = logging.getLogger(__name__)
 
-SETTINGS_FILE = CONFIG_DATA_DIR / "settings.json"
+CONFIG_DIR = USER_DATA_DIR / "config"
+SETTINGS_FILE = CONFIG_DIR / "settings.json"
 
 _DEFAULTS: Dict[str, Any] = {
     "defaultModelPath": None,  # relative to models dir, posix-style
@@ -26,7 +27,7 @@ _DEFAULTS: Dict[str, Any] = {
 
 
 def ensure_config_dir() -> None:
-    CONFIG_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def load_settings() -> Dict[str, Any]:

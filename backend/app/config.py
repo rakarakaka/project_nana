@@ -18,17 +18,10 @@ else:
 DATA_DIR = USER_DATA_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-CONFIG_DATA_DIR = USER_DATA_DIR / "config"
-CONFIG_DATA_DIR.mkdir(parents=True, exist_ok=True)
-
 DATABASE_PATH = DATA_DIR / "nana.db"
 
 # ─── Local models ─────────────────────────────────────────────────────────────
 # GGUF files live in <project>/models/ (see model_manager.MODELS_DIR).
-
-# Legacy env vars (optional): max tokens / temperature for local text generation
-CODER_MODEL = os.getenv("CODER_MODEL", "")  # unused — selection is path-based
-VISION_MODEL = os.getenv("VISION_MODEL", "")  # reserved for future local vision
 
 VISION_MAX_TOKENS = 1024
 VISION_TEMPERATURE = 0.3
@@ -52,6 +45,5 @@ HOST = "127.0.0.1"          # Local-only, never expose to network
 PORT = 8777
 
 # ─── Standalone Runtime (GGUF / llama.cpp) ────────────────────────────────────
-STANDALONE_N_CTX = 2048
 STANDALONE_N_THREADS = 4
 STANDALONE_N_GPU_LAYERS = 0

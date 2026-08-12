@@ -102,6 +102,14 @@ const NanaAPI = {
      */
     async captureScreenshot() {
         const resp = await fetch(`${API_BASE}/api/screenshot/capture`, { method: 'POST' });
+        if (!resp.ok) {
+            let detail = await resp.text();
+            try {
+                const j = JSON.parse(detail);
+                detail = j.detail || detail;
+            } catch (_) {}
+            throw new Error(detail || `HTTP ${resp.status}: Screenshot failed`);
+        }
         return resp.json();
     },
 
@@ -189,22 +197,6 @@ const NanaAPI = {
         if (!resp.ok) {
             const err = await resp.json();
             throw new Error(err.detail || 'Import failed');
-        }
-        return resp.json();
-    },
-
-    /**
-     * Execute a command safely.
-     */
-    async runCommand(command) {
-        const resp = await fetch(`${API_BASE}/api/run-command`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ command }),
-        });
-        if (!resp.ok) {
-            const err = await resp.json();
-            throw new Error(err.detail || 'Command execution failed');
         }
         return resp.json();
     },

@@ -7,6 +7,7 @@
 let currentConversationId = null;
 let pendingScreenshot = null;  // base64 string of attached screenshot
 let selectedCouncilModels = [];
+let statusPollInterval = null;
 
 // ─── DOM References ──────────────────────────────────────────────────────────
 const messageInput = document.getElementById('messageInput');
@@ -47,7 +48,11 @@ function updateNoModelBanner(show) {
  */
 window.onModelsListUpdated = function (models, settings) {
     const list = models || [];
-    const chatModels = list.filter((m) => m.modelType !== 'vision');
+    // Only chat/reasoning/text GGUF models belong in the chat picker
+    const chatModels = list.filter((m) => {
+        const t = (m.modelType || 'chat').toLowerCase();
+        return t === 'chat' || t === 'reasoning' || t === 'text' || t === 'code';
+    });
     availableModelsList = chatModels.map((m) => ({
         id: m.relativePath,
         name: m.displayName || m.fileName,
@@ -91,6 +96,12 @@ window.onModelUnloaded = function () {
 // ─── Initialize ──────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
     ChatUI.init();
+    if (window.SettingsManager && typeof window.SettingsManager.init === 'function') {
+        window.SettingsManager.init();
+    }
+    if (window.ModelsManager && typeof window.ModelsManager.init === 'function') {
+        window.ModelsManager.init();
+    }
     ChatUI.showWelcome();
     checkStatus();
     loadModels();
@@ -98,7 +109,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setupEventListeners();
 
     // Poll status every 30 seconds
-    setInterval(checkStatus, 30000);
+    if (statusPollInterval) clearInterval(statusPollInterval);
+    statusPollInterval = setInterval(checkStatus, 30000);
     
     // Initial button state
     if (window.updateSendButtonState) window.updateSendButtonState();
@@ -141,6 +153,16 @@ function setupEventListeners() {
     // Toggle sidebar
     btnToggleSidebar.addEventListener('click', () => {
         sidebar.classList.toggle('collapsed');
+    });
+
+    // Model view route binding
+    document.querySelectorAll('.btn-toggle-models, #btnToggleModels').forEach(btn => {
+        btn.onclick = (e) => {
+            if (e) e.preventDefault();
+            if (window.setView) {
+                window.setView(window.activeView === "models" ? "chat" : "models");
+            }
+        };
     });
 
     // Search chats
@@ -216,8 +238,8 @@ function setupEventListeners() {
                     };
                     mediaRecorder.start();
                     isRecording = true;
-                    btnMicToggle.style.color = '#ef4444';
-                    btnMicToggle.title = 'Recording... Click to stop';
+                    btnMicToggle.classList.add('mic-recording');
+                    btnMicToggle.title = 'REC (Recording... Click to stop)';
                 } catch (err) {
                     console.error('Microphone access denied:', err);
                     alert('Could not access microphone: ' + err.message);
@@ -228,7 +250,7 @@ function setupEventListeners() {
                     mediaRecorder.stream.getTracks().forEach((t) => t.stop());
                 }
                 isRecording = false;
-                btnMicToggle.style.color = '';
+                btnMicToggle.classList.remove('mic-recording');
                 btnMicToggle.title = 'Voice Input (Microphone)';
             }
         });
@@ -238,28 +260,38 @@ function setupEventListeners() {
     const btnMediaGen = document.getElementById('btnMediaGen');
     if (btnMediaGen) {
         btnMediaGen.addEventListener('click', async () => {
+            if (ChatUI && ChatUI.isStreaming) return;
             const promptText = messageInput.value.trim();
             if (!promptText) {
                 messageInput.placeholder = 'Type a description for your image/media first...';
                 messageInput.focus();
                 return;
             }
+            let stream = null;
             try {
-                ChatUI.appendUserMessage(`🎨 Generate image: ${promptText}`);
+                ChatUI.addMessage('user', `🎨 Generate image: ${promptText}`);
                 messageInput.value = '';
                 window.updateSendButtonState();
-                ChatUI.appendAssistantToken("🎨 *Nana is rendering your image with Diffusers...*\n\n");
+                
+                stream = ChatUI.startStream();
+                stream.append("🎨 *Nana is rendering your image with Diffusers...*\n\n");
                 
                 const res = await NanaAPI.generateImage({ prompt: promptText, width: 512, height: 512, steps: 4 });
                 if (res && res.status === 'success') {
-                    const imgHtml = `\n\n![Generated Image](/static/../data/generated_media/${res.filename})\n\n*Created with prompt:* "${promptText}"`;
-                    ChatUI.appendAssistantToken(imgHtml);
+                    const imgHtml = `\n\n![Generated Image](/media/${res.filename})\n\n*Created with prompt:* "${promptText}"`;
+                    stream.append(imgHtml);
                 } else {
-                    ChatUI.appendAssistantToken("\n\n⚠️ Media generation output not returned.");
+                    stream.append("\n\n⚠️ Media generation output not returned.");
                 }
+                stream.finish();
             } catch (err) {
                 console.error('Media generation failed:', err);
-                ChatUI.appendAssistantToken(`\n\n⚠️ Image generation error: ${err.message}`);
+                if (stream) {
+                    stream.append(`\n\n⚠️ Image generation error: ${err.message}`);
+                    stream.finish();
+                } else {
+                    ChatUI.addMessage('assistant', `⚠️ Image generation error: ${err.message}`);
+                }
             }
         });
     }
@@ -314,24 +346,21 @@ function setupEventListeners() {
             
             // In electron, file.path contains absolute path
             const filePath = file.path || file.name; 
+            const importLabel = ggufInput.parentElement;
+            const textNode = Array.from(importLabel.childNodes).find(n => n.nodeType === Node.TEXT_NODE);
+            const originalText = textNode ? textNode.textContent : " Import .gguf (copy to models folder)";
             
             try {
-                // Show loading state
-                const importBtn = ggufInput.parentElement;
-                const oldContent = importBtn.innerHTML;
-                importBtn.innerHTML = '⏳ Importing...';
-                
+                if (textNode) textNode.textContent = " ⏳ Importing...";
                 await NanaAPI.importModel(filePath);
                 await loadModels();
-                
-                importBtn.innerHTML = oldContent;
                 alert("Model imported successfully!");
             } catch (err) {
                 alert("Failed to import model: " + err.message);
-                const importBtn = ggufInput.parentElement;
-                importBtn.innerHTML = `<input type="file" id="ggufInput" accept=".gguf" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Import .gguf Model`;
+            } finally {
+                if (textNode) textNode.textContent = originalText;
+                ggufInput.value = '';
             }
-            ggufInput.value = '';
         });
     }
 
@@ -498,7 +527,10 @@ async function loadConversation(id) {
         const data = await NanaAPI.getConversation(id);
         currentConversationId = id;
         ChatUI.loadMessages(data.messages || []);
-        chatTitle.textContent = data.messages?.[0]?.content?.slice(0, 50) || 'Chat';
+        
+        const convObj = (window.allConversations || []).find(c => c.id === id);
+        chatTitle.textContent = data.title || (convObj && convObj.title) || data.messages?.[0]?.content?.slice(0, 50) || 'Chat';
+        
         loadConversations(); // Refresh active state
         if (window.setView) {
             window.setView("chat");
@@ -511,11 +543,16 @@ async function loadConversation(id) {
 
 async function deleteConv(id) {
     if (!confirm('Delete this conversation?')) return;
-    await NanaAPI.deleteConversation(id);
-    if (currentConversationId === id) {
-        startNewChat();
+    try {
+        await NanaAPI.deleteConversation(id);
+        if (currentConversationId === id) {
+            startNewChat();
+        }
+        loadConversations();
+    } catch (e) {
+        console.error('Failed to delete conversation:', e);
+        alert('Could not delete conversation: ' + (e.message || e));
     }
-    loadConversations();
 }
 
 function startNewChat() {
@@ -531,6 +568,7 @@ function startNewChat() {
         window.setView("chat");
     }
 }
+window.startNewChat = startNewChat;
 
 // ─── Status ──────────────────────────────────────────────────────────────────
 async function checkStatus() {
@@ -599,12 +637,16 @@ function renderModelList(filter = '') {
         return;
     }
 
+    function highlightMatch(str, q) {
+        if (!q || !str) return escapeHtml(str || '');
+        const escaped = escapeHtml(str);
+        const termEscaped = escapeHtml(q);
+        const reg = new RegExp(`(${termEscaped.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')})`, 'gi');
+        return escaped.replace(reg, '<span style="color:var(--accent,#7c6aef);font-weight:600;">$1</span>');
+    }
+
     filtered.forEach((modelObj) => {
         let displayName = modelObj.name;
-        if (modelObj.modelType !== 'vision') {
-            if (modelObj.id.toLowerCase().includes('3b')) displayName = '3B weight';
-            else if (modelObj.id.toLowerCase().includes('7b')) displayName = '7B weight';
-        }
 
         const runtimeTag = modelObj.modelType === 'vision'
             ? '<span style="background:var(--accent);color:#fff;padding:2px 4px;border-radius:4px;font-size:9px;margin-left:4px;">VISION</span>'
@@ -618,8 +660,8 @@ function renderModelList(filter = '') {
         el.className = `model-picker-item ${isActive ? 'active' : ''}`;
         el.innerHTML = `
             <div class="model-item-info">
-                <span class="model-item-name">${escapeHtml(displayName)} ${runtimeTag}</span>
-                <span class="model-item-tag">${escapeHtml(modelObj.pathLabel || modelObj.id)}${modelObj.available ? ' - ready' : ''}</span>
+                <span class="model-item-name">${highlightMatch(displayName, term)} ${runtimeTag}</span>
+                <span class="model-item-tag">${highlightMatch(modelObj.pathLabel || modelObj.id, term)}${modelObj.available ? ' - ready' : ''}</span>
             </div>
             <svg class="model-item-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
         `;
@@ -653,10 +695,6 @@ function selectModel(modelId) {
     if (selectedModelText) {
         const modelObj = availableModelsList.find((m) => m.id === modelId);
         let displayName = modelObj ? modelObj.name : modelId;
-        if (!modelObj || modelObj.modelType !== 'vision') {
-            if (modelId.toLowerCase().includes('3b')) displayName = '3B weight';
-            else if (modelId.toLowerCase().includes('7b')) displayName = '7B weight';
-        }
 
         const title = modelObj && modelObj.modelType === 'vision' ? 'Local vision GGUF package' : 'Local GGUF';
         selectedModelText.innerHTML = `${escapeHtml(displayName)} <span title="${title}">⚡</span>`;
@@ -685,89 +723,75 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-// ─── Terminal Execution ──────────────────────────────────────────────────────
-window.confirmRunCommand = function(btn, cmd) {
-    // Prevent multiple clicks
-    if (btn.disabled) return;
-    
-    // Check if already showing
-    if (btn.nextElementSibling && btn.nextElementSibling.classList.contains('cmd-confirm')) {
-        return;
-    }
-    
-    const escapedCmd = cmd.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-    const confirmHtml = `
-        <div class="cmd-confirm" style="margin-top: 8px; padding: 12px; background: rgba(255,0,0,0.1); border: 1px solid rgba(255,0,0,0.3); border-radius: 4px;">
-            <p style="margin: 0 0 8px 0; font-size: 13px; color: #ff8888;">⚠️ Warning: This command will run on your local machine.</p>
-            <div style="display: flex; gap: 8px;">
-                <button onclick="window.executeCommand(this, '${escapedCmd}')" style="background: #e74c3c; color: white; border: none; padding: 4px 12px; border-radius: 4px; cursor: pointer;">Run command</button>
-                <button onclick="this.parentElement.parentElement.remove()" style="background: transparent; color: inherit; border: 1px solid rgba(255,255,255,0.2); padding: 4px 12px; border-radius: 4px; cursor: pointer;">Cancel</button>
-            </div>
-        </div>
-    `;
-    
-    btn.insertAdjacentHTML('afterend', confirmHtml);
-};
-
-window.executeCommand = async function(btn, cmd) {
-    const confirmBox = btn.parentElement.parentElement;
-    confirmBox.innerHTML = '<p style="margin:0; font-size: 13px; color: var(--text-muted);">Executing command...</p>';
-    
-    try {
-        const result = await NanaAPI.runCommand(cmd);
-        const output = result.stdout || result.stderr || 'Command completed with no output.';
-        confirmBox.innerHTML = `
-            <div style="margin-top: 8px; background: #0f0f13; padding: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: pre-wrap; overflow-x: auto; color: #e2e8f0;">
-                <div style="margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); color: ${result.exit_code === 0 ? '#4ade80' : '#f87171'}; font-weight: bold;">
-                    Exit code: ${result.exit_code}
-                </div>
-                ${escapeHtml(output)}
-            </div>
-        `;
-    } catch (e) {
-        confirmBox.innerHTML = `<p style="margin:0; color: #f87171; font-size: 13px;">❌ Failed: ${escapeHtml(e.message)}</p>`;
-    }
-};
+// ─── Terminal Execution (removed — terminal feature was removed) ──────────────
 
 // ─── Routing / View State ───────────────────────────────────────────────────
 window.activeView = "chat";
 
 window.setView = function(view) {
-    window.activeView = view;
+    try {
+        window.activeView = view;
 
-    const chatArea = document.querySelector('.chat-area');
-    const settingsPage = document.getElementById('settingsPage');
-    const modelsPage = document.getElementById('modelsPage');
+        const chatArea = document.querySelector('.chat-area');
+        const settingsPage = document.getElementById('settingsPage');
+        const modelsPage = document.getElementById('modelsPage');
 
-    // Default: hide everything
-    if (chatArea) chatArea.classList.add('hidden');
-    if (settingsPage) settingsPage.classList.add('hidden');
-    if (modelsPage) {
-        modelsPage.classList.add('hidden');
-        if (window.ModelsManager && typeof window.ModelsManager.stopStatusPolling === 'function') {
-            window.ModelsManager.stopStatusPolling();
+        // Default: hide everything
+        if (chatArea) chatArea.classList.add('hidden');
+        if (settingsPage) settingsPage.classList.add('hidden');
+        if (modelsPage) {
+            modelsPage.classList.add('hidden');
+            try {
+                if (window.ModelsManager && typeof window.ModelsManager.stopStatusPolling === 'function') {
+                    window.ModelsManager.stopStatusPolling();
+                }
+            } catch (e) {
+                console.error("Error stopping status polling:", e);
+            }
         }
-    }
 
-    // Remove active styles from sidebar buttons
-    document.getElementById('btnToggleSettings')?.classList.remove('active');
-    document.getElementById('btnToggleModels')?.classList.remove('active');
+        // Remove active styles from sidebar buttons
+        document.getElementById('btnToggleSettings')?.classList.remove('active');
+        document.getElementById('btnToggleModels')?.classList.remove('active');
 
-    if (view === "chat") {
-        if (chatArea) chatArea.classList.remove('hidden');
-    } else if (view === "settings") {
-        if (settingsPage) settingsPage.classList.remove('hidden');
-        document.getElementById('btnToggleSettings')?.classList.add('active');
-        if (window.SettingsManager && typeof window.SettingsManager.loadAll === 'function') {
-            window.SettingsManager.loadAll();
+        if (view === "chat") {
+            if (chatArea) chatArea.classList.remove('hidden');
+        } else if (view === "settings") {
+            if (settingsPage) settingsPage.classList.remove('hidden');
+            document.getElementById('btnToggleSettings')?.classList.add('active');
+            try {
+                if (window.SettingsManager && typeof window.SettingsManager.loadAll === 'function') {
+                    window.SettingsManager.loadAll();
+                }
+            } catch (e) {
+                console.error("Error loading settings:", e);
+            }
+        } else if (view === "models") {
+            if (modelsPage) modelsPage.classList.remove('hidden');
+            document.getElementById('btnToggleModels')?.classList.add('active');
+            try {
+                if (window.ModelsManager) {
+                    if (typeof window.ModelsManager.refresh === 'function') {
+                        window.ModelsManager.refresh().catch(err => console.error("ModelsManager refresh error:", err));
+                    }
+                    if (typeof window.ModelsManager.startStatusPolling === 'function') {
+                        window.ModelsManager.startStatusPolling();
+                    }
+                }
+            } catch (e) {
+                console.error("Error activating models view:", e);
+            }
         }
-    } else if (view === "models") {
-        if (modelsPage) modelsPage.classList.remove('hidden');
-        document.getElementById('btnToggleModels')?.classList.add('active');
-        if (window.ModelsManager) {
-            if (typeof window.ModelsManager.refresh === 'function') window.ModelsManager.refresh();
-            if (typeof window.ModelsManager.startStatusPolling === 'function') window.ModelsManager.startStatusPolling();
-        }
+    } catch (err) {
+        console.error("Critical error in setView:", err);
+        // Fallback view swap so UI never freezes
+        try {
+            if (view === "models") {
+                document.getElementById('modelsPage')?.classList.remove('hidden');
+            } else {
+                document.querySelector('.chat-area')?.classList.remove('hidden');
+            }
+        } catch (_) {}
     }
 };
 
@@ -783,6 +807,7 @@ const SlashCommands = {
             desc: 'Generate an image with active diffusion model (Pony / Juggernaut / SDXL)',
             icon: '🎨',
             action: (arg) => {
+                if (ChatUI && ChatUI.isStreaming) return;
                 if (window.setPrompt) {
                     window.setPrompt(arg ? `Generate an image of: ${arg}` : 'Generate a detailed 3D concept art sheet of a companion');
                 }

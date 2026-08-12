@@ -1,13 +1,12 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const http = require('http');
 
 let mainWindow;
 let backendProcess;
 let apiToken = null;
-const { spawnSync } = require('child_process');
 
 function verifyVenv(candidate) {
     console.log(`[Nana] Verifying venv at ${candidate.pythonExe} ...`);
@@ -103,6 +102,16 @@ ipcMain.handle('nana:get-data-dir', () => {
 });
 
 ipcMain.handle('nana:get-token', () => {
+    if (!apiToken) {
+        try {
+            const tokenPath = path.join(getNanaDataDir(), 'data', '.api_token');
+            if (fs.existsSync(tokenPath)) {
+                apiToken = fs.readFileSync(tokenPath, 'utf8').trim();
+            }
+        } catch (e) {
+            console.error("Failed to read API token file:", e);
+        }
+    }
     return apiToken;
 });
 
@@ -204,6 +213,14 @@ function startBackend() {
 
         let retries = 120; // 60 seconds (120 * 500ms)
         checkInterval = setInterval(() => {
+            if (!apiToken) {
+                try {
+                    const tokenPath = path.join(nanaDataDir, 'data', '.api_token');
+                    if (fs.existsSync(tokenPath)) {
+                        apiToken = fs.readFileSync(tokenPath, 'utf8').trim();
+                    }
+                } catch (_) {}
+            }
             const headers = {};
             if (apiToken) {
                 headers['X-Nana-Token'] = apiToken;
