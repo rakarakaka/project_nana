@@ -29,6 +29,12 @@ class LoadModelRequest(BaseModel):
     model_path: str = Field(..., description="e.g. qwen/model.gguf")
 
 
+class DeleteModelRequest(BaseModel):
+    model_path: Optional[str] = Field(None, description="Relative path or filename under models folder")
+    model_id: Optional[str] = Field(None, description="Model ID alias")
+
+
+
 class SetDefaultRequest(BaseModel):
     model_path: Optional[str] = Field(None, description="Relative path, or null to clear")
 
@@ -148,45 +154,50 @@ async def cancel_pull_model(req: PullModelRequest):
 
 @router.post("/load")
 async def load_model(req: LoadModelRequest):
-    """Load a GGUF into RAM via llama runtime."""
-    path = _resolve_load_path(req.model_path)
-    rel_for_entry = model_manager._to_relative_posix(path)
-    entry = model_manager.get_entry_by_relative_path(rel_for_entry)
-    if entry and entry.get("modelType") == "vision":
-        raise HTTPException(
-            status_code=400,
-            detail="MiniCPM-V is used automatically for image analysis and cannot be loaded as a chat model.",
-        )
-    ok, reason = model_manager.validate_model_file(path)
-    if not ok:
-        raise HTTPException(status_code=400, detail=reason)
-
-    if not llama_runtime.is_available:
-        raise HTTPException(
-            status_code=503,
-            detail="Standalone runtime unavailable (llama-cpp-python not installed).",
-        )
-
-    s = load_settings()
-    n_ctx = s.get("contextSize", 4096)
-
+    """Load a GGUF into RAM via llama runtime with clean error handling."""
     try:
-        llama_runtime.load_model(
+        path = _resolve_load_path(req.model_path)
+        rel_for_entry = model_manager._to_relative_posix(path)
+        entry = model_manager.get_entry_by_relative_path(rel_for_entry)
+        if entry and entry.get("modelType") == "vision":
+            return {
+                "ok": False,
+                "error": "MiniCPM-V is used automatically for image analysis and cannot be loaded as a chat model.",
+            }
+        ok, reason = model_manager.validate_model_file(path)
+        if not ok:
+            return {"ok": False, "error": f"Invalid model file: {reason}"}
+
+        if not llama_runtime.is_available:
+            return {
+                "ok": False,
+                "error": "Standalone runtime unavailable (llama-cpp-python is missing or failed to initialize).",
+            }
+
+        s = load_settings()
+        n_ctx = s.get("contextSize", 4096)
+
+        success = llama_runtime.load_model(
             model_path=str(path),
             n_ctx=n_ctx,
             n_threads=STANDALONE_N_THREADS,
-            n_gpu_layers=STANDALONE_N_GPU_LAYERS,
+            n_gpu_layers=0,  # Enforce CPU mode by default for universal compatibility
         )
+
+        if not success:
+            return {"ok": False, "error": f"Failed to initialize GGUF model '{path.name}' in CPU mode."}
+
+        rel = model_manager._to_relative_posix(path)
+        set_last_loaded_model(rel)
+        if not s.get("defaultModelPath"):
+            set_default_model_path(rel)
+
+        return {"ok": True, "loadedPath": str(path), "relativePath": rel}
+
     except Exception as e:
-        logger.exception("load_model failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("Model load error for %s: %s", req.model_path, e)
+        return {"ok": False, "error": f"Could not load model: {str(e)}"}
 
-    rel = model_manager._to_relative_posix(path)
-    set_last_loaded_model(rel)
-    if not s.get("defaultModelPath"):
-        set_default_model_path(rel)
-
-    return {"ok": True, "loadedPath": str(path), "relativePath": rel}
 
 
 @router.post("/unload")
@@ -272,6 +283,25 @@ async def import_local_model(req: ImportRequest):
     except Exception as e:
         logger.error("Import failed: %s", e)
         return {"status": "error", "detail": str(e)}
+
+
+@router.delete("/delete")
+@router.post("/delete")
+async def delete_model_endpoint(req: DeleteModelRequest):
+    """Safely delete a local GGUF model file from disk."""
+    target_path = req.model_path or req.model_id
+    if not target_path:
+        raise HTTPException(status_code=400, detail="model_path or model_id is required")
+
+    try:
+        success, message = model_manager.delete_model(target_path)
+        if not success:
+            return {"status": "error", "message": message, "ok": False}
+        return {"status": "success", "message": message, "ok": True}
+    except Exception as e:
+        logger.exception("Error deleting model '%s': %s", target_path, e)
+        return {"status": "error", "message": str(e), "ok": False}
+
 
 
 @router.post("/open-folder")

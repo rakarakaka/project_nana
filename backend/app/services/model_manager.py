@@ -25,9 +25,18 @@ _GGUF_MAGIC = b"GGUF"
 # Minimum file size for a real GGUF model (100 MB)
 _MIN_GGUF_SIZE = 100 * 1024 * 1024
 
-# User-facing models folder at project root (or NANA_DATA_DIR):
-MODELS_DIR = USER_DATA_DIR / "models"
-REGISTRY_FILE = USER_DATA_DIR / "config" / "model_registry.json"
+# Portable Path Resolution: Dynamically resolve models directory relative to module location
+_SERVICE_DIR = Path(__file__).resolve().parent
+_PROJECT_ROOT = _SERVICE_DIR.parent.parent
+
+_user_dir_env = os.environ.get("NANA_DATA_DIR")
+if _user_dir_env:
+    MODELS_DIR = (Path(_user_dir_env).resolve() / "models").resolve()
+    REGISTRY_FILE = (Path(_user_dir_env).resolve() / "config" / "model_registry.json").resolve()
+else:
+    MODELS_DIR = (USER_DATA_DIR / "models").resolve()
+    REGISTRY_FILE = (USER_DATA_DIR / "config" / "model_registry.json").resolve()
+
 
 # Filename hints for quantization (order: more specific first)
 _QUANT_TOKENS = (
@@ -435,22 +444,26 @@ class ModelManager:
     def pick_default_relative_path(self) -> Optional[str]:
         """
         If one model, return it.
-        If multiple: prefer saved default if still present, else best chat heuristic.
+        If multiple: prefer saved default if still present on disk, else best chat heuristic.
         """
-        if not self.detected:
+        # Only consider non-vision, available models for auto-chat selection
+        available = [m for m in self.detected if m.get("available") and m.get("modelType") not in ("vision", "image", "stt", "tts")]
+        if not available:
             return None
-        if len(self.detected) == 1:
-            return self.detected[0]["relativePath"]
+        if len(available) == 1:
+            return available[0]["relativePath"]
 
         settings = load_settings()
-        saved = settings.get("defaultModelPath") or settings.get("lastLoadedModel")
-        entry = self.get_entry_by_relative_path(saved) if saved else None
-        if entry and entry.get("modelType") != "vision":
-            return entry["relativePath"]
+        for key in ("defaultModelPath", "lastLoadedModel"):
+            saved = settings.get(key)
+            if not saved:
+                continue
+            entry = self.get_entry_by_relative_path(saved)
+            # Only accept if the entry is marked available (file exists on disk)
+            if entry and entry.get("available") and entry.get("modelType") not in ("vision", "image", "stt", "tts"):
+                return entry["relativePath"]
 
-        candidates = [m for m in self.detected if m.get("modelType") != "vision"]
-        if not candidates:
-            return None
+        candidates = available
 
         def score(m: Dict[str, Any]) -> Tuple[int, int]:
             name = (m["fileName"] + " " + m["relativePath"]).lower()
@@ -459,8 +472,6 @@ class ModelManager:
                 s += 10
             if m.get("modelType") == "code":
                 s += 4
-            if m.get("modelType") == "vision":
-                s += 1
             # Prefer smaller quant / file for "default chat"
             q = str(m.get("quantization", "")).upper()
             if "Q4" in q or "Q3" in q or "IQ4" in q:
@@ -505,6 +516,76 @@ class ModelManager:
             if m["fileName"] == source.name:
                 return m
         raise RuntimeError("Imported file not found after scan.")
+
+    def delete_model(self, model_path: str) -> Tuple[bool, str]:
+        """
+        Safely delete a GGUF model file (and any associated projector files / empty folder).
+        Unloads the model from RAM if currently loaded to release Windows file locks.
+        """
+        try:
+            path = self._safe_resolve_under_models(model_path)
+        except Exception as e:
+            return False, f"Invalid model path: {e}"
+
+        # If the model is currently loaded in llama_runtime, unload it first to free RAM and file handle locks
+        try:
+            if llama_runtime.is_loaded and llama_runtime._model_path:
+                currently_loaded_path = Path(llama_runtime._model_path).resolve()
+                if currently_loaded_path == path.resolve():
+                    logger.info("Unloading currently loaded model '%s' before file deletion...", path.name)
+                    llama_runtime.unload_model()
+        except Exception as lock_err:
+            logger.warning("Warning during model unload prior to deletion: %s", lock_err)
+
+        files_to_delete: List[Path] = []
+        if path.is_file():
+            files_to_delete.append(path.resolve())
+
+        # Check if model entry has associated multi-files (e.g. mmproj vision projector files)
+        try:
+            rel_posix = self._to_relative_posix(path) if path.exists() else model_path
+            entry = self.get_entry_by_relative_path(rel_posix)
+            if entry:
+                for f_info in entry.get("files", []):
+                    fp = Path(f_info.get("filePath", "")).resolve()
+                    if fp.is_file() and fp not in files_to_delete:
+                        files_to_delete.append(fp)
+                mm = entry.get("mmproj_path") or entry.get("mmprojPath")
+                if mm:
+                    mmp = Path(mm).resolve()
+                    if mmp.is_file() and mmp not in files_to_delete:
+                        files_to_delete.append(mmp)
+        except Exception:
+            pass
+
+        if not files_to_delete and not path.exists():
+            return False, "Model file does not exist on disk."
+
+        parent_dir = path.parent.resolve()
+
+        for f in files_to_delete:
+            try:
+                if f.exists():
+                    f.unlink()
+                    logger.info("Deleted model file: %s", f)
+            except OSError as e:
+                logger.error("Failed to delete model file %s: %s", f, e)
+                return False, f"File permission or lock error deleting {f.name}: {e}"
+
+        # Clean up parent directory if empty and not MODELS_DIR root
+        try:
+            models_root = MODELS_DIR.resolve()
+            if parent_dir != models_root and parent_dir.is_dir():
+                if not any(parent_dir.iterdir()):
+                    parent_dir.rmdir()
+                    logger.info("Removed empty parent directory: %s", parent_dir)
+        except OSError as e:
+            logger.debug("Could not remove parent directory %s: %s", parent_dir, e)
+
+        # Rescan models and sync registry
+        self.scan_models()
+        return True, "Model deleted successfully"
+
 
     def validate_model_file(self, absolute_path: Path) -> Tuple[bool, str]:
         """Soft validation before load; checks GGUF magic header."""

@@ -582,27 +582,52 @@ function startNewChat() {
 window.startNewChat = startNewChat;
 
 // ─── Status ──────────────────────────────────────────────────────────────────
+let consecutiveStatusErrors = 0;
+
 async function checkStatus() {
     try {
         const status = await NanaAPI.getStatus();
+        consecutiveStatusErrors = 0; // Reset counter on success
+        const isLoaded = status.model_loaded !== undefined ? status.model_loaded : status.standalone_loaded;
+        const loadedModelName = status.loaded_model || status.standalone_model;
+
         if (!status.standalone_available) {
             statusDot.className = 'status-dot offline';
             statusText.textContent = 'Runtime unavailable';
         } else if (!status.model_count) {
             statusDot.className = 'status-dot offline';
             statusText.textContent = 'No GGUF models';
-        } else if (status.standalone_loaded) {
+        } else if (isLoaded) {
             statusDot.className = 'status-dot online';
-            statusText.textContent = 'Local model loaded';
+            statusText.textContent = loadedModelName ? `Online (${loadedModelName})` : 'Local model loaded';
         } else {
             statusDot.className = 'status-dot offline';
             statusText.textContent = 'Ready (no model loaded)';
         }
-    } catch {
+    } catch (err) {
+        consecutiveStatusErrors++;
         statusDot.className = 'status-dot offline';
-        statusText.textContent = 'Backend offline';
+        const errMsg = (err && (err.message || String(err))) || '';
+
+        if (errMsg.includes('401') || errMsg.includes('Unauthorized')) {
+            statusText.textContent = 'Unauthorized (401)';
+            if (statusPollInterval) {
+                console.warn('Status check returned 401 Unauthorized. Pausing status polling guard.');
+                clearInterval(statusPollInterval);
+                statusPollInterval = null;
+            }
+        } else {
+            statusText.textContent = 'Backend offline';
+            if (consecutiveStatusErrors >= 5 && statusPollInterval) {
+                console.warn('Multiple consecutive status check failures. Pausing status polling interval.');
+                clearInterval(statusPollInterval);
+                statusPollInterval = null;
+            }
+        }
     }
 }
+
+
 
 async function loadModels() {
     try {

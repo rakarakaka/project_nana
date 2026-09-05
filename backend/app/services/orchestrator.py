@@ -37,34 +37,87 @@ async def _safe_background_task(coro, task_name: str):
 
 
 def _resolve_generation_path(model: Optional[str]) -> Path:
-    """Resolve relative model path (under models/) to an absolute Path."""
+    """Resolve relative model path (under models/) to an absolute Path.
+    
+    Resolution order:
+    1. Explicitly passed model path (from frontend picker)
+    2. defaultModelPath from settings (if file exists on disk)
+    3. lastLoadedModel from settings (if file exists on disk)
+    4. Auto-pick best available model from a fresh scan
+    """
     settings = load_settings()
-    rel = (model or "").strip() or settings.get("defaultModelPath") or settings.get("lastLoadedModel")
-    if not rel:
-        raise RuntimeError(
-            "No model selected. Put .gguf files in the models folder, click Rescan, then pick a model."
-        )
-    normalized = rel.replace("\\", "/").lstrip("/")
-    try:
-        path = model_manager._safe_resolve_under_models(normalized)
-    except Exception:
-        path = None
-    if path is None:
-        model_manager.scan_models()
+    explicit = (model or "").strip()
+
+    def _try_resolve(rel: str) -> Optional[Path]:
+        """Attempt to resolve and validate a relative model path. Returns None on any failure."""
+        if not rel:
+            return None
+        normalized = rel.replace("\\", "/").lstrip("/")
+        # Strip leading 'models/' prefix if present
+        if normalized.lower().startswith("models/"):
+            normalized = normalized[7:]
         try:
-            path = model_manager._safe_resolve_under_models(normalized)
+            p = model_manager._safe_resolve_under_models(normalized)
         except Exception:
-            path = None
-    if path is None:
-        raise RuntimeError(f"Model path is invalid or outside the models folder: {rel}")
-    if not path.is_file():
+            return None
+        if not p.is_file():
+            return None
+        ok, _ = model_manager.validate_model_file(p)
+        return p if ok else None
+
+    # 1. Explicit model from frontend
+    if explicit:
+        path = _try_resolve(explicit)
+        if path:
+            return path
+        # Path given but not found — do a fresh scan and retry once
         model_manager.scan_models()
-        if not path.is_file():
-            raise RuntimeError(f"Model file not found (moved or deleted): {rel}")
-    ok, reason = model_manager.validate_model_file(path)
-    if not ok:
-        raise RuntimeError(f"Model file not usable: {reason}")
-    return path
+        path = _try_resolve(explicit)
+        if path:
+            return path
+        raise RuntimeError(
+            f"Selected model file not found or not a valid GGUF: '{explicit}'. "
+            "Try rescanning or selecting a different model."
+        )
+
+    # 2. defaultModelPath from settings
+    default_path = _try_resolve(settings.get("defaultModelPath") or "")
+    if default_path:
+        return default_path
+
+    # 3. lastLoadedModel from settings (only if the file actually exists)
+    last_path = _try_resolve(settings.get("lastLoadedModel") or "")
+    if last_path:
+        return last_path
+
+    # 4. Settings paths are stale — do a fresh scan and auto-pick the best available model
+    logger.info("Saved model paths not found on disk; rescanning models directory...")
+    model_manager.scan_models()
+
+    # Try defaultModelPath again after rescan
+    default_path = _try_resolve(settings.get("defaultModelPath") or "")
+    if default_path:
+        return default_path
+
+    # Auto-pick the best available non-vision chat/reasoning model
+    auto_rel = model_manager.pick_default_relative_path()
+    if auto_rel:
+        auto_path = _try_resolve(auto_rel)
+        if auto_path:
+            logger.info("Auto-selected model after rescan: %s", auto_rel)
+            return auto_path
+
+    # Last resort: first available model of any type
+    for entry in model_manager.get_detected_models():
+        if entry.get("available") and entry.get("modelType") not in ("vision", "image", "stt", "tts"):
+            p = _try_resolve(entry["relativePath"])
+            if p:
+                logger.info("Falling back to first available model: %s", entry["relativePath"])
+                return p
+
+    raise RuntimeError(
+        "No usable model found. Add .gguf files to the models folder, then click Rescan in the Models page."
+    )
 
 
 async def process_chat(
@@ -193,8 +246,16 @@ async def process_chat(
                 gguf_path = _resolve_generation_path(current_model_req)
             except Exception as e:
                 logger.error("Model resolution failed for %s: %s", current_model_req, e)
-                yield {"token": f"\n\n⚠️ {e}", "done": False, "conversation_id": conversation_id}
-                continue
+                err_msg = f"Failed to load model [{current_model_req or 'default'}]: Insufficient system RAM or corrupted GGUF file."
+                yield {"token": f"\n\n⚠️ {err_msg}", "done": False, "conversation_id": conversation_id}
+                await memory.add_message(
+                    conversation_id=conversation_id,
+                    role="assistant",
+                    content=err_msg,
+                    model_used=None,
+                )
+                yield {"token": "", "done": True, "conversation_id": conversation_id}
+                return
 
             rel_key = model_manager._to_relative_posix(gguf_path)
             # Prettify display name
@@ -227,22 +288,47 @@ async def process_chat(
             if recent_vision:
                 system_prompt = f"{system_prompt}\n\n{recent_vision}"
 
-            # Load model if context size differs or paths differ
+            # Auto-load model if not loaded, or if model path / context size differs
             abs_str = str(gguf_path.resolve())
             n_ctx_differs = hasattr(llama_runtime, "_n_ctx") and llama_runtime._n_ctx != context_size
-            if not llama_runtime.is_loaded or (llama_runtime._model_path and Path(llama_runtime._model_path).resolve() != gguf_path.resolve()) or n_ctx_differs:
+            needs_load = (
+                not llama_runtime.is_loaded
+                or (llama_runtime._model_path and Path(llama_runtime._model_path).resolve() != gguf_path.resolve())
+                or n_ctx_differs
+            )
+
+            if needs_load:
                 yield {
-                    "token": f"⚡ *Switching to {display_name}...*\n\n" if council_mode else "⚡ *Loading GGUF model...*\n\n",
+                    "token": f"⚡ *Switching to {display_name}...*\n\n" if council_mode else f"⚡ *Loading GGUF model ({display_name})...*\n\n",
                     "done": False,
                     "conversation_id": conversation_id,
                     "model": display_name if council_mode else None
                 }
-                llama_runtime.load_model(
-                    model_path=abs_str,
-                    n_ctx=context_size,
-                    n_threads=STANDALONE_N_THREADS,
-                    n_gpu_layers=STANDALONE_N_GPU_LAYERS,
-                )
+                load_success = False
+                try:
+                    load_success = llama_runtime.load_model(
+                        model_path=abs_str,
+                        n_ctx=context_size,
+                        n_threads=STANDALONE_N_THREADS,
+                        n_gpu_layers=STANDALONE_N_GPU_LAYERS,
+                    )
+                except Exception as load_err:
+                    logger.error("Failed to load model %s: %s", display_name, load_err)
+                    load_success = False
+
+                if not load_success or not llama_runtime.is_loaded:
+                    err_msg = f"Failed to load model [{display_name}]: Insufficient system RAM or corrupted GGUF file."
+                    logger.error(err_msg)
+                    yield {"token": f"⚠️ {err_msg}", "done": False, "conversation_id": conversation_id}
+                    await memory.add_message(
+                        conversation_id=conversation_id,
+                        role="assistant",
+                        content=err_msg,
+                        model_used=None,
+                    )
+                    yield {"token": "", "done": True, "conversation_id": conversation_id}
+                    return
+
 
             actual_vision = llama_runtime.is_loaded and getattr(llama_runtime._model, "chat_handler", None) is not None
 

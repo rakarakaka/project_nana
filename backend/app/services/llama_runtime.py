@@ -8,27 +8,42 @@ This is the core engine that makes Nana fully offline-capable.
 
 import asyncio
 import logging
+import os
 import threading
 from pathlib import Path
 from typing import AsyncGenerator, Optional
 
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
 logger = logging.getLogger(__name__)
 
-# Try to import llama_cpp — it's optional at import time
-# so the app can still start even if the package isn't installed
+
+def _get_available_ram_mb() -> Optional[float]:
+    if psutil:
+        try:
+            return psutil.virtual_memory().available / (1024 * 1024)
+        except Exception:
+            return None
+    return None
+
+
+# Try to import llama_cpp — handle missing package or broken C/CUDA shared library dependencies gracefully
 try:
     # pyrefly: ignore [missing-import]
     from llama_cpp import Llama
     LLAMA_CPP_AVAILABLE = True
-except ImportError:
+except (ImportError, RuntimeError, FileNotFoundError, Exception) as err:
     LLAMA_CPP_AVAILABLE = False
-    logger.warning("llama-cpp-python is not installed. Standalone mode will be unavailable.")
+    logger.warning("llama-cpp-python or required shared library dependency unavailable (%s). Standalone GGUF runtime disabled.", err)
 
 
 class LlamaRuntime:
     """
     Manages a single loaded GGUF model and provides streaming inference.
-    Designed for single-user local use on 16GB RAM machines.
+    Designed for single-user local use on 16GB RAM machines across varying hardware (CPU-only, AMD, Intel, NVIDIA).
     """
 
     def __init__(self):
@@ -40,7 +55,7 @@ class LlamaRuntime:
 
     @property
     def is_available(self) -> bool:
-        """Check if llama-cpp-python is installed."""
+        """Check if llama-cpp-python is installed and loaded."""
         return LLAMA_CPP_AVAILABLE
 
     @property
@@ -62,6 +77,13 @@ class LlamaRuntime:
             "model_path": self._model_path,
         }
 
+    def _reset_model_state(self):
+        """Reset internal model state variables."""
+        self._model = None
+        self._model_path = None
+        self._model_name = None
+        self._n_ctx = None
+
     def load_model(
         self,
         model_path: str,
@@ -71,41 +93,77 @@ class LlamaRuntime:
         verbose: bool = False,
     ) -> bool:
         """
-        Load a GGUF model file into memory.
+        Load a GGUF model file into memory. Forces CPU execution (n_gpu_layers=0)
+        by default for universal hardware compatibility without requiring CUDA drivers.
 
         Args:
-            model_path: Absolute path to the .gguf file
+            model_path: Path to the .gguf file (absolute or relative)
             n_ctx: Context window size (2048 is safe for 16GB RAM)
             n_threads: CPU threads for inference
-            n_gpu_layers: GPU layers (0 = CPU only, safe default)
+            n_gpu_layers: GPU layers (forced to 0 for CPU execution)
             verbose: Whether llama.cpp prints internal logs
 
         Returns:
-            True if loaded successfully
+            True if loaded successfully, False on failure.
         """
         if not LLAMA_CPP_AVAILABLE:
-            raise RuntimeError("llama-cpp-python is not installed.")
+            logger.warning("Model load aborted: llama-cpp-python is not installed or available.")
+            return False
 
+        # Path resolution for PyInstaller / Electron-builder bundling
         path = Path(model_path)
-        if not path.exists() or not path.is_file():
-            raise FileNotFoundError(f"Model file not found: {model_path}")
+        if not path.is_absolute():
+            # llama_runtime.py is in backend/app/services -> project root is 3 levels up
+            project_root = Path(__file__).resolve().parent.parent.parent
+            path = (project_root / model_path).resolve()
+        else:
+            path = path.resolve()
+
+        # Diagnostics Check 1: Existence & Non-Zero File Size
+        if not os.path.exists(path):
+            logger.warning("Model load failed: file does not exist at %s", path)
+            return False
+
+        try:
+            file_size_bytes = os.path.getsize(path)
+            if file_size_bytes == 0:
+                logger.error("Model load failed: GGUF model file '%s' is 0 bytes (corrupted download).", path.name)
+                return False
+        except OSError as e:
+            logger.error("Model load failed: unable to read file size for %s: %s", path.name, e)
+            return False
+
+        # Diagnostics Check 2: GGUF Magic Header Verification
+        try:
+            with open(path, "rb") as f:
+                header = f.read(4)
+            if header != b"GGUF":
+                logger.error(
+                    "Model load failed: file '%s' has corrupted GGUF header (%r != b'GGUF').",
+                    path.name, header
+                )
+                return False
+        except Exception as e:
+            logger.error("Model load failed: error reading header of %s: %s", path.name, e)
+            return False
+
         if path.suffix.lower() != ".gguf":
-            raise ValueError(f"Not a .gguf file: {model_path}")
+            logger.warning("Model load failed: %s is not a .gguf file", path)
+            return False
 
         with self._lock:
-            # Unload existing model first to free RAM
             if self._model is not None:
                 logger.info("Unloading previous model: %s", self._model_name)
                 del self._model
-                self._model = None
+                self._reset_model_state()
 
-            # Check if there is an mmproj file in the same directory
+            # Check for mmproj projector in parent folder
             projector_path = None
             if path.parent.is_dir():
                 for f in path.parent.iterdir():
                     fname = f.name.lower()
                     if f.is_file() and (fname.startswith("mmproj") or fname.startswith("projector")) and fname.endswith(".gguf"):
-                        projector_path = f
+                        projector_path = f.resolve()
                         break
 
             chat_handler = None
@@ -119,39 +177,59 @@ class LlamaRuntime:
                         logger.info("Using MiniCPMv26ChatHandler for vision support.")
                     except Exception as ex:
                         logger.warning("Could not load MiniCPMv26ChatHandler: %s. Falling back to Llava15ChatHandler.", ex)
-                
+
                 if not chat_handler:
                     try:
                         from llama_cpp.llama_chat_format import Llava15ChatHandler
                         chat_handler = Llava15ChatHandler(clip_model_path=str(projector_path), verbose=verbose)
                         logger.info("Using Llava15ChatHandler for vision support.")
                     except Exception as ex:
-                        logger.error("Could not load Llava15ChatHandler: %s", ex)
+                        logger.warning("Could not load Llava15ChatHandler: %s", ex)
 
-            logger.info("Loading GGUF model: %s (ctx=%d, threads=%d, gpu_layers=%d, vision=%s)",
-                        path.name, n_ctx, n_threads, n_gpu_layers, chat_handler is not None)
+            logger.info(
+                "Loading GGUF model: %s (ctx=%d, threads=%d, n_gpu_layers=0 [CPU Mode], vision=%s)",
+                path.name, n_ctx, n_threads, chat_handler is not None
+            )
 
             try:
+                # Explicitly force n_gpu_layers=0 to use universal CPU/AVX2 execution across NVIDIA, AMD, Intel
                 self._model = Llama(
                     model_path=str(path),
                     n_ctx=n_ctx,
                     n_threads=n_threads,
-                    n_gpu_layers=n_gpu_layers,
+                    n_gpu_layers=0,  # CPU mode by default to prevent LoadLibrary CUDA crashes
                     verbose=verbose,
                     chat_handler=chat_handler,
                 )
                 self._model_path = str(path)
                 self._model_name = path.stem
                 self._n_ctx = n_ctx
-                logger.info("✓ Model loaded: %s", self._model_name)
+                logger.info("✓ Model loaded successfully in CPU mode: %s", self._model_name)
                 return True
             except Exception as e:
-                logger.error("Failed to load model %s: %s", path.name, e)
-                self._model = None
-                self._model_path = None
-                self._model_name = None
-                self._n_ctx = None
-                raise
+                avail_ram_mb = _get_available_ram_mb()
+                ram_str = f"{avail_ram_mb:.1f} MB" if avail_ram_mb is not None else "unknown"
+                is_low_ram = (avail_ram_mb is not None and avail_ram_mb < 2048)
+
+                logger.error(
+                    "================ DIAGNOSTICS: GGUF LOAD FAILURE ================\n"
+                    "  Model File: %s\n"
+                    "  File Path:  %s\n"
+                    "  File Size:  %.1f MB (%d bytes)\n"
+                    "  Free RAM:   %s\n"
+                    "  Error:      %s\n"
+                    "  Diagnosis:  %s\n"
+                    "================================================================",
+                    path.name,
+                    path,
+                    file_size_bytes / (1024 * 1024),
+                    file_size_bytes,
+                    ram_str,
+                    e,
+                    "Insufficient System RAM to allocate context window" if is_low_ram else "Corrupted GGUF architecture or memory allocation failure"
+                )
+                self._reset_model_state()
+                return False
 
     def unload_model(self):
         """Unload the current model and free RAM."""

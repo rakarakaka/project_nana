@@ -1,6 +1,6 @@
 {
-  "defaultModelPath": "whisper-tiny.en/model.bin",
-  "lastLoadedModel": "qwen2.5/qwen2.5-3b.gguf",
+  "defaultModelPath": "deepseek-r1-distill-14b/DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+  "lastLoadedModel": null,
   "autoScanModels": true,
   "contextSize": 4096,
   "maxNewTokens": 512,

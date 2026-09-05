@@ -5,12 +5,15 @@
 
 const API_BASE = '';  // Same origin, no prefix needed
 
-// Intercept all fetches to automatically attach X-Nana-Token if available
+// Intercept all fetches to automatically attach X-API-Token & X-Nana-Token headers
 (function() {
     const originalFetch = window.fetch;
     let cachedToken = null;
     
     async function getApiToken() {
+        if (window.NANA_API_TOKEN) return window.NANA_API_TOKEN;
+        const localToken = localStorage.getItem('nana_api_token') || localStorage.getItem('NANA_API_TOKEN');
+        if (localToken) return localToken;
         if (cachedToken) return cachedToken;
         if (window.nanaDesktop && typeof window.nanaDesktop.getToken === 'function') {
             try {
@@ -19,7 +22,7 @@ const API_BASE = '';  // Same origin, no prefix needed
                 console.error("Failed to fetch API token via preload:", e);
             }
         }
-        return cachedToken;
+        return cachedToken || '';
     }
 
     window.fetch = async function(resource, options = {}) {
@@ -30,18 +33,24 @@ const API_BASE = '';  // Same origin, no prefix needed
                 options.headers = options.headers || {};
                 if (options.headers instanceof Headers) {
                     options.headers.set('X-Nana-Token', token);
+                    options.headers.set('X-API-Token', token);
                 } else if (Array.isArray(options.headers)) {
                     if (!options.headers.some(h => h[0].toLowerCase() === 'x-nana-token')) {
                         options.headers.push(['X-Nana-Token', token]);
                     }
+                    if (!options.headers.some(h => h[0].toLowerCase() === 'x-api-token')) {
+                        options.headers.push(['X-API-Token', token]);
+                    }
                 } else {
                     options.headers['X-Nana-Token'] = token;
+                    options.headers['X-API-Token'] = token;
                 }
             }
         }
         return originalFetch(resource, options);
     };
 })();
+
 
 const NanaAPI = {
     /**
@@ -232,6 +241,20 @@ const NanaAPI = {
         const resp = await fetch(`${API_BASE}/api/models/sources`);
         return resp.json();
     },
+
+    async deleteModel(modelPath) {
+        const resp = await fetch(`${API_BASE}/api/models/delete`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model_path: modelPath }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.message || err.detail || 'Failed to delete model');
+        }
+        return resp.json();
+    },
+
 
     async pullModel(modelId) {
         const resp = await fetch(`${API_BASE}/api/models/pull`, {

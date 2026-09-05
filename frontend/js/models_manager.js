@@ -541,13 +541,13 @@ const ModelsManager = {
                 const activePill = document.createElement('span');
                 activePill.className = 'settings-secondary-btn';
                 activePill.style.cssText = 'background: rgba(124, 106, 239, 0.15); color: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px var(--accent-glow); pointer-events: none;';
-                activePill.textContent = '● Active / Loaded into VRAM';
+                activePill.textContent = '● Active / Loaded into RAM';
                 actionBar.appendChild(activePill);
             } else if (item.localEntry && item.type !== 'vision' && item.type !== 'image' && item.type !== 'stt' && item.type !== 'tts' && item.type !== 'speech') {
                 const loadBtn = document.createElement('button');
                 loadBtn.className = 'settings-secondary-btn';
                 loadBtn.style.cssText = 'background: var(--accent); color: #fff; border-color: var(--accent);';
-                loadBtn.textContent = '⚡ Load into VRAM';
+                loadBtn.textContent = '⚡ Load Model';
                 loadBtn.onclick = async () => {
                     loadBtn.disabled = true;
                     loadBtn.textContent = 'Loading...';
@@ -557,7 +557,7 @@ const ModelsManager = {
                     } catch (e) {
                         alert('Load failed: ' + e.message);
                         loadBtn.disabled = false;
-                        loadBtn.textContent = '⚡ Load into VRAM';
+                        loadBtn.textContent = '⚡ Load Model';
                     }
                 };
                 actionBar.appendChild(loadBtn);
@@ -578,6 +578,36 @@ const ModelsManager = {
                 actionBar.appendChild(readyPill);
             }
 
+            // Delete Model Button UI
+            if (item.localEntry) {
+                const delBtn = document.createElement('button');
+                delBtn.className = 'settings-secondary-btn settings-danger-btn';
+                delBtn.title = 'Delete model file from disk';
+                delBtn.innerHTML = `🗑️ Delete`;
+                delBtn.onclick = async () => {
+                    const targetPath = item.localEntry.relativePath || item.localEntry.filePath;
+                    const confirmMsg = `Are you sure you want to delete this model file?\n\nFile: ${item.localEntry.fileName || item.localEntry.relativePath}`;
+                    if (confirm(confirmMsg)) {
+                        delBtn.disabled = true;
+                        delBtn.textContent = 'Deleting...';
+                        try {
+                            const res = await NanaAPI.deleteModel(targetPath);
+                            if ((res && res.status === 'success') || (res && res.ok)) {
+                                await this.refresh();
+                            } else {
+                                alert('Delete failed: ' + (res.message || res.error || 'Unknown error'));
+                                delBtn.disabled = false;
+                                delBtn.innerHTML = `🗑️ Delete`;
+                            }
+                        } catch (e) {
+                            alert('Could not delete model: ' + e.message);
+                            delBtn.disabled = false;
+                            delBtn.innerHTML = `🗑️ Delete`;
+                        }
+                    }
+                };
+                actionBar.appendChild(delBtn);
+            }
         } else if (item.isRegistry) {
             const dlBtn = document.createElement('button');
             dlBtn.className = 'settings-secondary-btn';
